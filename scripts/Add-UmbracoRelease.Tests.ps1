@@ -47,6 +47,17 @@ BeforeAll {
 }
 
 Describe 'Adding Umbraco releases' {
+    It 'updates the tested version in each shared versions file that declares it' {
+        $fixture = New-Fixture @('18.3.1')
+        foreach ($name in 'Site', 'Plugin') {
+            Set-Content "$fixture/$name.Versions.props" '<Project><PropertyGroup><UmbracoVersion>18.3.1</UmbracoVersion></PropertyGroup></Project>'
+        }
+        & $script -Releases '18.3.2' -Repository $fixture | Should -Be '18.3.2'
+        foreach ($name in 'Site', 'Plugin') {
+            (Get-Text $fixture "$name.Versions.props") | Should -Match '<UmbracoVersion>18\.3\.2</UmbracoVersion>'
+        }
+    }
+
     It 'adds the newest release and moves the maximum, the tested release and its major version''s releases to it' {
         $fixture = New-Fixture @('17.5.0', '17.8.1', '18.0.0', '18.3.1')
         & $script -Releases '18.3.2' -Repository $fixture | Should -Be '18.3.2'

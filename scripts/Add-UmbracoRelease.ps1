@@ -78,11 +78,12 @@ $text = $text -replace '<UmbracoVersion>[^<]*</UmbracoVersion>', "<UmbracoVersio
 
 $writes = [Collections.Generic.List[object]]::new()
 $writes.Add([pscustomobject]@{ Path = $propsPath; Text = $text; Bom = $props.Bom })
-$sharedVersions = Join-Path $Repository 'AppBlocks.Versions.props'
-if (Test-Path -LiteralPath $sharedVersions) {
-    $shared = Read-Text $sharedVersions
+foreach ($file in Get-ChildItem -LiteralPath $Repository -Filter '*.Versions.props' -File) {
+    $shared = Read-Text $file.FullName
     $updated = $shared.Text -replace '<UmbracoVersion>[^<]*</UmbracoVersion>', "<UmbracoVersion>$($sorted[-1])</UmbracoVersion>"
-    $writes.Add([pscustomobject]@{ Path = $sharedVersions; Text = $updated; Bom = $shared.Bom })
+    if ($updated -cne $shared.Text) {
+        $writes.Add([pscustomobject]@{ Path = $file.FullName; Text = $updated; Bom = $shared.Bom })
+    }
 }
 
 # Each major version's releases, newest major version first: "18.0.0 to 18.3.2", or a release on its own.
