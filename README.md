@@ -6,6 +6,8 @@ Shared GitHub Actions workflows, release scripts, badges, icon rules, and docume
 
 ## Contents
 
+When checkouts build the same projects from source, run `../AurorisNet.Build/scripts/Invoke-SharedDotnet.ps1 build` from the checkout you want to build. The wrapper forwards dotnet arguments, serializes runs and disables MSBuild node reuse.
+
 | Path | Purpose |
 |---|---|
 | [`actions/version`](actions/version/action.yml) | Computes release versions and tags (`MAJOR.MINOR.PATCH` or Umbraco-aligned). |
