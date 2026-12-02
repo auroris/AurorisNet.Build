@@ -75,8 +75,15 @@ $text = $text -replace '<UmbracoReleases>[^<]*</UmbracoReleases>', "<UmbracoRele
 $text = $text -replace '<UmbracoMinimumVersion>[^<]*</UmbracoMinimumVersion>', "<UmbracoMinimumVersion>$($sorted[0])</UmbracoMinimumVersion>"
 $text = $text -replace '<UmbracoMaximumVersion>[^<]*</UmbracoMaximumVersion>', "<UmbracoMaximumVersion>$($sorted[-1])</UmbracoMaximumVersion>"
 $text = $text -replace '<UmbracoVersion>[^<]*</UmbracoVersion>', "<UmbracoVersion>$($sorted[-1])</UmbracoVersion>"
+
 $writes = [Collections.Generic.List[object]]::new()
 $writes.Add([pscustomobject]@{ Path = $propsPath; Text = $text; Bom = $props.Bom })
+$sharedVersions = Join-Path $Repository 'AppBlocks.Versions.props'
+if (Test-Path -LiteralPath $sharedVersions) {
+    $shared = Read-Text $sharedVersions
+    $updated = $shared.Text -replace '<UmbracoVersion>[^<]*</UmbracoVersion>', "<UmbracoVersion>$($sorted[-1])</UmbracoVersion>"
+    $writes.Add([pscustomobject]@{ Path = $sharedVersions; Text = $updated; Bom = $shared.Bom })
+}
 
 # Each major version's releases, newest major version first: "18.0.0 to 18.3.2", or a release on its own.
 $ranges = @($sorted | Group-Object Major | Sort-Object { [int] $_.Name } -Descending | ForEach-Object {
