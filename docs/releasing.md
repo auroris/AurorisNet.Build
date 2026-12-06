@@ -223,8 +223,8 @@ and a later change to the file invalidates its signature.
 
 `release.yml` holds no Azure secret. Azure exchanges the run's GitHub token for a session
 when a federated credential on the signing app registration matches the run. The action
-signs in, signs the files, signs out and checks that Windows reports each signature as
-valid and timestamped. The timestamp keeps a signature valid after its certificate, which
+signs in, signs the files that have no signature yet, signs out and checks that Windows
+reports every listed file's signature as valid, with a timestamp on the ones it signed. The timestamp keeps a signature valid after its certificate, which
 lasts a few days, has expired.
 
 Call the action in the Windows job, after the build and its tests and before the step that
@@ -250,9 +250,9 @@ archives the files or writes their checksums:
           certificate-profile: ${{ vars.SIGNING_CERTIFICATE_PROFILE }}
 ```
 
-List the binaries the repository builds, by name or wildcard. Binaries from other
-publishers in the same folder keep their own signatures. An entry that matches no file
-stops the release, so a renamed binary cannot ship unsigned.
+List the binaries the repository builds, by name or wildcard. A listed file that carries a
+signature already keeps it, so a binary that its own release signed is signed once. An
+entry that matches no file stops the release, so a renamed binary cannot ship unsigned.
 
 The federated credential names the `main` branch, so the `if` line lets a dry run from
 another branch build its files unsigned. A dry run from `main` signs them.

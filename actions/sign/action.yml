@@ -1,5 +1,5 @@
 name: Sign Windows files
-description: Signs executables and libraries with the Azure Artifact Signing certificate, and checks each signature.
+description: Signs executables and libraries with the Azure Artifact Signing certificate, leaves signed files as they are, and checks each signature.
 
 # Used by release.yml in a repository that ships Windows binaries: after the build and its tests, and before the files
 # are archived or checksummed. Needs a Windows runner and the job permission id-token: write.
@@ -8,7 +8,9 @@ description: Signs executables and libraries with the Azure Artifact Signing cer
 # sign-in names that repository and its branch. docs/releasing.md lists the Azure settings and the variables.
 inputs:
   files:
-    description: The files to sign, one per line. Wildcards are allowed. Name the binaries the repository builds.
+    description: >-
+      The files to sign, one per line. Wildcards are allowed. Name the binaries the repository builds. A file that
+      carries a signature already keeps it.
     required: true
   client-id:
     description: The application (client) ID of the Entra app registration that signs.
@@ -29,7 +31,8 @@ inputs:
 runs:
   using: composite
   steps:
-    # An entry that matches no file stops the release here, before the sign-in.
+    # An entry that matches no file stops the release here, before the sign-in. A file that carries a signature already
+    # keeps it: signing it again would replace the signature its publisher gave it.
     - name: Find the files to sign
       id: files
       shell: pwsh
@@ -37,12 +40,18 @@ runs:
         SIGN_FILES: ${{ inputs.files }}
       run: |
         $files = @(& (Join-Path $env:GITHUB_ACTION_PATH '../../scripts/Get-SigningFiles.ps1') -Files $env:SIGN_FILES)
-        $files | ForEach-Object { Write-Host "To sign: $_" }
-        "files<<END_OF_FILES`n$($files -join "`n")`nEND_OF_FILES" >> $env:GITHUB_OUTPUT
+        $unsigned = @(foreach ($file in $files) {
+          $signature = Get-AuthenticodeSignature -LiteralPath $file
+          if ($signature.Status -eq 'NotSigned') { Write-Host "To sign: $file"; $file }
+          else { Write-Host "Signed already by $($signature.SignerCertificate.Subject), so left as it is: $file" }
+        })
+        "all<<END_OF_FILES`n$($files -join "`n")`nEND_OF_FILES" >> $env:GITHUB_OUTPUT
+        "unsigned<<END_OF_FILES`n$($unsigned -join "`n")`nEND_OF_FILES" >> $env:GITHUB_OUTPUT
 
     # Exchanges the run's GitHub token for an Azure session. The app registration holds a role on the certificate
     # profile and none on a subscription.
     - name: Sign in to Azure
+      if: steps.files.outputs.unsigned != ''
       uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
       with:
         client-id: ${{ inputs.client-id }}
@@ -52,30 +61,35 @@ runs:
     # The action's defaults apply: SHA-256 digests, and a timestamp from Microsoft's server on each signature. The
     # certificates last a few days, and the timestamp keeps a signature valid after its certificate expires.
     - name: Sign the files
+      if: steps.files.outputs.unsigned != ''
       uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
       with:
         endpoint: ${{ inputs.endpoint }}
         signing-account-name: ${{ inputs.account }}
         certificate-profile-name: ${{ inputs.certificate-profile }}
-        files: ${{ steps.files.outputs.files }}
+        files: ${{ steps.files.outputs.unsigned }}
 
     # The later steps of the job run with no Azure session.
     - name: Sign out of Azure
-      if: always()
+      if: always() && steps.files.outputs.unsigned != ''
       shell: pwsh
       run: |
         az logout 2>$null
         exit 0
 
+    # Every listed file must end with a signature that Windows accepts, whoever signed it. The files signed here must
+    # also carry a timestamp.
     - name: Check the signatures
       shell: pwsh
       env:
-        SIGNED_FILES: ${{ steps.files.outputs.files }}
+        ALL_FILES: ${{ steps.files.outputs.all }}
+        SIGNED_HERE: ${{ steps.files.outputs.unsigned }}
       run: |
         $split = [StringSplitOptions]::RemoveEmptyEntries -bor [StringSplitOptions]::TrimEntries
-        foreach ($file in $env:SIGNED_FILES.Split([string[]] @("`n"), $split)) {
+        $signedHere = @($env:SIGNED_HERE.Split([string[]] @("`n"), $split))
+        foreach ($file in $env:ALL_FILES.Split([string[]] @("`n"), $split)) {
           $signature = Get-AuthenticodeSignature -LiteralPath $file
           if ($signature.Status -ne 'Valid') { throw "The signature of $file is $($signature.Status): $($signature.StatusMessage)" }
-          if (-not $signature.TimeStamperCertificate) { throw "The signature of $file has no timestamp." }
+          if ($file -in $signedHere -and -not $signature.TimeStamperCertificate) { throw "The signature of $file has no timestamp." }
           Write-Host "$file is signed by $($signature.SignerCertificate.Subject)."
         }
