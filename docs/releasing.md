@@ -305,6 +305,16 @@ matches it.
 The endpoint must be the one for the region where the account was created. Another
 region's endpoint fails the signing step with a 403 response.
 
+### Switching signing off
+
+Delete a repository's `SIGNING_CLIENT_ID` variable to release its files unsigned. The
+action then skips the Azure sign-in, leaves the files as they are and adds an **Unsigned
+files** warning to the run. Set the variable again to sign the next release.
+
+A signature shows the certificate's subject to everyone who downloads the file. For an
+identity validated as an individual, that is the person's legal name with their city,
+state or province, and country.
+
 ## Order of the first releases
 
 Some packages depend on others from this family, and a package can only be published after

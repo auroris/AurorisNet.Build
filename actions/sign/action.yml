@@ -13,8 +13,11 @@ inputs:
       carries a signature already keeps it.
     required: true
   client-id:
-    description: The application (client) ID of the Entra app registration that signs.
-    required: true
+    description: >-
+      The application (client) ID of the Entra app registration that signs. Empty switches signing off: the action
+      warns and leaves the files unsigned.
+    required: false
+    default: ''
   tenant-id:
     description: The directory (tenant) ID of that app registration.
     required: true
@@ -31,9 +34,17 @@ inputs:
 runs:
   using: composite
   steps:
+    # A repository that passes no client ID, because its SIGNING_CLIENT_ID variable is absent, has signing switched
+    # off. Its release goes on with unsigned files, and the run's summary shows this warning.
+    - name: Report that signing is switched off
+      if: inputs.client-id == ''
+      shell: pwsh
+      run: Write-Host '::warning title=Unsigned files::Signing is switched off, because the client-id input is empty. The files are left unsigned.'
+
     # An entry that matches no file stops the release here, before the sign-in. A file that carries a signature already
     # keeps it: signing it again would replace the signature its publisher gave it.
     - name: Find the files to sign
+      if: inputs.client-id != ''
       id: files
       shell: pwsh
       env:
@@ -80,6 +91,7 @@ runs:
     # Every listed file must end with a signature that Windows accepts, whoever signed it. The files signed here must
     # also carry a timestamp.
     - name: Check the signatures
+      if: inputs.client-id != ''
       shell: pwsh
       env:
         ALL_FILES: ${{ steps.files.outputs.all }}
