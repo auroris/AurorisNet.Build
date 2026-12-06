@@ -12,6 +12,7 @@ When checkouts build the same projects from source, run `../AurorisNet.Build/scr
 |---|---|
 | [`actions/version`](actions/version/action.yml) | Computes release versions and tags (`MAJOR.MINOR.PATCH` or Umbraco-aligned). |
 | [`actions/publish`](actions/publish/action.yml) | Reserves the tag, publishes NuGet packages via trusted publishing, and creates the GitHub release. |
+| [`actions/sign`](actions/sign/action.yml) | Signs Windows binaries with the Azure Artifact Signing certificate and checks each signature. |
 | [`actions/dependabot-release`](actions/dependabot-release/action.yml) | Auto-merges passing Dependabot PRs and records them for the weekly release. |
 | [`.github/workflows/weekly-release.yml`](.github/workflows/weekly-release.yml) | Reusable workflow that publishes a week's merged updates in one release. |
 | [`.github/workflows/umbraco-releases.yml`](.github/workflows/umbraco-releases.yml) | Reusable workflow that tests new Umbraco releases and updates tested ranges. |

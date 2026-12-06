@@ -215,6 +215,84 @@ The policy matches the workflow file of the job that asks for the key. The publi
 are a composite action for this reason: they run inside the repository's own `release.yml`.
 Keep that file name.
 
+## Signing Windows binaries
+
+A repository that ships Windows binaries signs them with `actions/sign`, which uses the
+Azure Artifact Signing certificate. Windows then shows the publisher's name for the file,
+and a later change to the file invalidates its signature.
+
+`release.yml` holds no Azure secret. Azure exchanges the run's GitHub token for a session
+when a federated credential on the signing app registration matches the run. The action
+signs in, signs the files, signs out and checks that Windows reports each signature as
+valid and timestamped. The timestamp keeps a signature valid after its certificate, which
+lasts a few days, has expired.
+
+Call the action in the Windows job, after the build and its tests and before the step that
+archives the files or writes their checksums:
+
+```yaml
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      # ...build and test...
+      - name: Sign the application
+        if: github.ref == 'refs/heads/main'
+        uses: auroris/AurorisNet.Build/actions/sign@main
+        with:
+          files: |
+            artifacts/publish/ImageGallery.exe
+            artifacts/publish/ImageGallery.dll
+          client-id: ${{ vars.SIGNING_CLIENT_ID }}
+          tenant-id: ${{ vars.SIGNING_TENANT_ID }}
+          endpoint: ${{ vars.SIGNING_ENDPOINT }}
+          account: ${{ vars.SIGNING_ACCOUNT }}
+          certificate-profile: ${{ vars.SIGNING_CERTIFICATE_PROFILE }}
+```
+
+List the binaries the repository builds, by name or wildcard. Binaries from other
+publishers in the same folder keep their own signatures. An entry that matches no file
+stops the release, so a renamed binary cannot ship unsigned.
+
+The federated credential names the `main` branch, so the `if` line lets a dry run from
+another branch build its files unsigned. A dry run from `main` signs them.
+
+### Azure settings
+
+One Entra app registration signs for every repository. Give it the role **Artifact Signing
+Certificate Profile Signer** on the certificate profile. Then add one federated credential
+to it for each repository that signs, under **Certificates & secrets → Federated
+credentials**:
+
+| Setting | Value |
+|---|---|
+| Scenario | GitHub Actions deploying Azure resources |
+| Organization | `auroris` |
+| Repository | The repository's name, such as `AurorisNet.ImageGallery` |
+| Entity type | Branch |
+| Branch | `main` |
+
+A credential names the repository as it is called now. After a repository is renamed, edit
+its credential, or the sign-in step fails with `AADSTS70021`, no matching federated
+identity record.
+
+### Repository variables
+
+Each repository that signs holds these under **Settings → Secrets and variables → Actions →
+Variables**. None of them is a secret: a run can sign only when a federated credential
+matches it.
+
+| Variable | Value |
+|---|---|
+| `SIGNING_CLIENT_ID` | The application (client) ID of the app registration |
+| `SIGNING_TENANT_ID` | Its directory (tenant) ID |
+| `SIGNING_ENDPOINT` | The endpoint of the signing account's region, such as `https://eus.codesigning.azure.net/` |
+| `SIGNING_ACCOUNT` | The name of the Artifact Signing account |
+| `SIGNING_CERTIFICATE_PROFILE` | The name of the certificate profile |
+
+The endpoint must be the one for the region where the account was created. Another
+region's endpoint fails the signing step with a 403 response.
+
 ## Order of the first releases
 
 Some packages depend on others from this family, and a package can only be published after
@@ -236,6 +314,7 @@ its dependencies are on nuget.org:
 |---|---|---|
 | `actions/version` | Chooses the version and tag of a release. | `release.yml` in every repository |
 | `actions/publish` | Reserves the tag, pushes to nuget.org and publishes the GitHub release. | `release.yml` in every repository |
+| `actions/sign` | Signs Windows binaries with the Azure Artifact Signing certificate and checks each signature. | `release.yml` in a repository that ships Windows binaries |
 | `actions/dependabot-release` | Merges a Dependabot pull request and records the update for the weekly release when it ships. | `ci.yml` in every repository |
 | `.github/workflows/weekly-release.yml` | The reusable Weekly release workflow. | `weekly-release.yml` in every repository that releases on a schedule |
 | `actions/weekly-release` | Starts one release for the updates recorded since the last release tag. | The reusable workflow |

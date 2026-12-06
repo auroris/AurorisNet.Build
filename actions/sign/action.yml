@@ -1,0 +1,81 @@
+name: Sign Windows files
+description: Signs executables and libraries with the Azure Artifact Signing certificate, and checks each signature.
+
+# Used by release.yml in a repository that ships Windows binaries: after the build and its tests, and before the files
+# are archived or checksummed. Needs a Windows runner and the job permission id-token: write.
+#
+# Azure trusts the calling repository: the steps here run inside the caller's job, so the token GitHub issues for the
+# sign-in names that repository and its branch. docs/releasing.md lists the Azure settings and the variables.
+inputs:
+  files:
+    description: The files to sign, one per line. Wildcards are allowed. Name the binaries the repository builds.
+    required: true
+  client-id:
+    description: The application (client) ID of the Entra app registration that signs.
+    required: true
+  tenant-id:
+    description: The directory (tenant) ID of that app registration.
+    required: true
+  endpoint:
+    description: The endpoint of the region that holds the Artifact Signing account, such as https://eus.codesigning.azure.net/.
+    required: true
+  account:
+    description: The name of the Artifact Signing account.
+    required: true
+  certificate-profile:
+    description: The name of the certificate profile in that account.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # An entry that matches no file stops the release here, before the sign-in.
+    - name: Find the files to sign
+      id: files
+      shell: pwsh
+      env:
+        SIGN_FILES: ${{ inputs.files }}
+      run: |
+        $files = @(& (Join-Path $env:GITHUB_ACTION_PATH '../../scripts/Get-SigningFiles.ps1') -Files $env:SIGN_FILES)
+        $files | ForEach-Object { Write-Host "To sign: $_" }
+        "files<<END_OF_FILES`n$($files -join "`n")`nEND_OF_FILES" >> $env:GITHUB_OUTPUT
+
+    # Exchanges the run's GitHub token for an Azure session. The app registration holds a role on the certificate
+    # profile and none on a subscription.
+    - name: Sign in to Azure
+      uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+      with:
+        client-id: ${{ inputs.client-id }}
+        tenant-id: ${{ inputs.tenant-id }}
+        allow-no-subscriptions: true
+
+    # The action's defaults apply: SHA-256 digests, and a timestamp from Microsoft's server on each signature. The
+    # certificates last a few days, and the timestamp keeps a signature valid after its certificate expires.
+    - name: Sign the files
+      uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+      with:
+        endpoint: ${{ inputs.endpoint }}
+        signing-account-name: ${{ inputs.account }}
+        certificate-profile-name: ${{ inputs.certificate-profile }}
+        files: ${{ steps.files.outputs.files }}
+
+    # The later steps of the job run with no Azure session.
+    - name: Sign out of Azure
+      if: always()
+      shell: pwsh
+      run: |
+        az logout 2>$null
+        exit 0
+
+    - name: Check the signatures
+      shell: pwsh
+      env:
+        SIGNED_FILES: ${{ steps.files.outputs.files }}
+      run: |
+        $split = [StringSplitOptions]::RemoveEmptyEntries -bor [StringSplitOptions]::TrimEntries
+        foreach ($file in $env:SIGNED_FILES.Split([string[]] @("`n"), $split)) {
+          $signature = Get-AuthenticodeSignature -LiteralPath $file
+          if ($signature.Status -ne 'Valid') { throw "The signature of $file is $($signature.Status): $($signature.StatusMessage)" }
+          if (-not $signature.TimeStamperCertificate) { throw "The signature of $file has no timestamp." }
+          Write-Host "$file is signed by $($signature.SignerCertificate.Subject)."
+        }
