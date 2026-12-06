@@ -266,15 +266,27 @@ credentials**:
 
 | Setting | Value |
 |---|---|
-| Scenario | GitHub Actions deploying Azure resources |
-| Organization | `auroris` |
-| Repository | The repository's name, such as `AurorisNet.ImageGallery` |
-| Entity type | Branch |
-| Branch | `main` |
+| Scenario | Other issuer |
+| Issuer | `https://token.actions.githubusercontent.com` |
+| Subject identifier | The repository's subject prefix, followed by `:ref:refs/heads/main` |
+| Audience | `api://AzureADTokenExchange` |
 
-A credential names the repository as it is called now. After a repository is renamed, edit
-its credential, or the sign-in step fails with `AADSTS70021`, no matching federated
-identity record.
+The subject must equal the one in the repository's tokens. GitHub reports its prefix:
+
+```powershell
+gh api repos/auroris/AurorisNet.ImageGallery/actions/oidc/customization/sub --jq .sub_claim_prefix
+```
+
+A repository created, renamed or transferred since 15 July 2026 has an immutable subject,
+which holds the numbers of the owner and the repository beside their names, such as
+`repo:auroris@8731344/AurorisNet.ImageGallery@1180190674`. An older repository has
+`repo:auroris/VoiceTransmute`. The portal's GitHub Actions scenario writes the older form
+only, so enter the subject by hand.
+
+When the subject of a credential differs from the token's, the sign-in step fails with
+`AADSTS700213`, no matching federated identity record. The error message quotes the subject
+that the token presented. Renaming a repository with the older form changes its subject, so
+give it a new credential.
 
 ### Repository variables
 
