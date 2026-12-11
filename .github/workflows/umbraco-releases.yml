@@ -109,6 +109,8 @@ jobs:
     needs: find
     if: needs.find.outputs.releases != ''
     runs-on: ${{ inputs.runs-on }}
+    env:
+      RestoreAdditionalProjectSources: ${{ vars.AURORIS_DEPENDENCY_SOURCE }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
     permissions:
       contents: read
