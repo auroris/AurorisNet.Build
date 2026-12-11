@@ -10,16 +10,21 @@ $dotnetArgs = for ($i = 0; $i -lt $args.Count; $i++) {
         $args[$i]
     }
 }
+$result = 1
 $previous = $env:MSBUILDDISABLENODEREUSE
-$lock = [Threading.Mutex]::new($false, 'DRepoDotnetBuildLock')
+$previousSharedCompilation = $env:UseSharedCompilation
+$lockName = if ($env:OS -eq 'Windows_NT') { 'Global\DRepoDotnetBuildLock' } else { 'DRepoDotnetBuildLock' }
+$lock = [Threading.Mutex]::new($false, $lockName)
 try {
     try { [void]$lock.WaitOne() } catch [Threading.AbandonedMutexException] { }
     try {
         $env:MSBUILDDISABLENODEREUSE = '1'
+        $env:UseSharedCompilation = 'false'
         & $dotnet @dotnetArgs
         $result = $LASTEXITCODE
     } finally {
         $env:MSBUILDDISABLENODEREUSE = $previous
+        $env:UseSharedCompilation = $previousSharedCompilation
         $lock.ReleaseMutex()
     }
 } finally {

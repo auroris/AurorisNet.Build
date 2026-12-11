@@ -34,6 +34,7 @@ runs:
         GH_TOKEN: ${{ github.token }}
         GH_REPO: ${{ github.repository }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         UPDATE_TYPE: ${{ steps.metadata.outputs.update-type }}
         ECOSYSTEM: ${{ steps.metadata.outputs.package-ecosystem }}
         DEPENDENCIES: ${{ steps.metadata.outputs.dependency-names }}
@@ -42,6 +43,6 @@ runs:
         NPM_DEVELOPMENT_ONLY: ${{ inputs.npm-development-only }}
       run: |
         & (Join-Path $env:GITHUB_ACTION_PATH '../../scripts/Merge-DependabotUpdate.ps1') -PullRequest $env:PR_NUMBER `
-          -UpdateType $env:UPDATE_TYPE -Ecosystem $env:ECOSYSTEM -Dependencies $env:DEPENDENCIES `
+          -HeadSha $env:HEAD_SHA -UpdateType $env:UPDATE_TYPE -Ecosystem $env:ECOSYSTEM -Dependencies $env:DEPENDENCIES `
           -ShippedProjects $env:SHIPPED_PROJECTS -NpmShips:($env:NPM_SHIPS -eq 'true') `
           -NpmDevelopmentOnly $env:NPM_DEVELOPMENT_ONLY

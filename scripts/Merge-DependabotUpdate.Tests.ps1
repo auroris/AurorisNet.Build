@@ -32,16 +32,30 @@ Describe 'Merging a Dependabot update' {
         $output | Should -Not -BeLike '*Release-*'
     }
 
-    It 'merges a major update of workflow actions with nothing recorded' {
-        $output = Invoke-Merge @{ Ecosystem = 'github_actions'; UpdateType = 'version-update:semver-major'; Dependencies = 'actions/checkout' }
+    It 'merges a minor update of workflow actions with nothing recorded' {
+        $output = Invoke-Merge @{ Ecosystem = 'github_actions'; UpdateType = 'version-update:semver-minor'; Dependencies = 'actions/checkout' }
         $output | Should -BeLike '*gh pr merge 7*'
         $output | Should -Not -BeLike '*Release-*'
+    }
+
+    It 'leaves a major update of workflow actions for review' {
+        $output = Invoke-Merge @{ Ecosystem = 'github_actions'; UpdateType = 'version-update:semver-major'; Dependencies = 'actions/checkout' }
+        $output | Should -BeLike '*gh pr comment 7*'
+        $output | Should -Not -BeLike '*pr merge*'
     }
 
     It 'leaves a major package update for review' {
         $output = Invoke-Merge @{ Ecosystem = 'nuget'; UpdateType = 'version-update:semver-major'; Dependencies = 'Serilog' }
         $output | Should -BeLike '*gh pr comment 7*'
         $output | Should -Not -BeLike '*pr merge*'
+    }
+
+    It 'matches the tested head commit SHA when HeadSha is supplied' {
+        $unshipped = Invoke-Merge @{ Ecosystem = 'github_actions'; UpdateType = 'version-update:semver-patch'; Dependencies = 'actions/checkout'; HeadSha = 'abc1234def5678' }
+        $unshipped | Should -BeLike '*gh pr merge 7 --squash --delete-branch --match-head-commit abc1234def5678*'
+
+        $shipped = Invoke-Merge @{ Ecosystem = 'nuget'; UpdateType = 'version-update:semver-patch'; Dependencies = 'OpenIddict.Server'; HeadSha = 'abc1234def5678' }
+        $shipped | Should -BeLike "*gh pr merge 7 --squash --delete-branch --body Release-Bump: patch`nRelease-Note: Updates OpenIddict.Server. --match-head-commit abc1234def5678*"
     }
 
     It 'records an npm update only when the package embeds npm files and the update is not development-only' {
