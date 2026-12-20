@@ -189,7 +189,9 @@ Open **Actions → Release → Run workflow** on `main`.
 
 The workflow reserves the release tag before it pushes to nuget.org. If a later step fails,
 run the workflow again with the same version on the same commit: it finds its tag, skips
-the packages nuget.org already has and finishes the release.
+the packages nuget.org already has and finishes the release. Enter that version even when
+the first run left `version` empty, because an empty `version` raises the newest tag again
+and publishes the commit under a second number.
 
 ## nuget.org trusted publishing
 
