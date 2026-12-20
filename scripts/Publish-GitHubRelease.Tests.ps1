@@ -1,9 +1,19 @@
 BeforeAll {
     $script = Join-Path $PSScriptRoot 'Publish-GitHubRelease.ps1'
-    $env:GITHUB_REPOSITORY = 'auroris/Example'
 }
 
 Describe 'Publishing GitHub releases' {
+    BeforeAll {
+        # The script reads GITHUB_REPOSITORY and sets GH_REPO for the rest of the session, so keep both to put them back.
+        $environment = @{ GITHUB_REPOSITORY = $env:GITHUB_REPOSITORY; GH_REPO = $env:GH_REPO }
+        $env:GITHUB_REPOSITORY = 'auroris/Example'
+    }
+
+    AfterAll {
+        $env:GITHUB_REPOSITORY = $environment.GITHUB_REPOSITORY
+        $env:GH_REPO = $environment.GH_REPO
+    }
+
     BeforeEach {
         $packages = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $packages | Out-Null

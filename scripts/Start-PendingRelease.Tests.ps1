@@ -33,6 +33,7 @@ Describe 'Starting the weekly release' {
         Invoke-Git config user.name 'Release fixture'
         Invoke-Git config user.email 'fixture@example.test'
         Invoke-Git config commit.gpgsign false
+        Invoke-Git config tag.gpgSign false
         New-Commit 'First commit'
         Invoke-Git tag v1.2.3
     }

@@ -1,5 +1,5 @@
 BeforeAll {
-    $sourceScript = Join-Path $PSScriptRoot 'Get-UmbracoAlignedVersion.ps1'
+    $script = Join-Path $PSScriptRoot 'Get-UmbracoAlignedVersion.ps1'
     <#
     .SYNOPSIS
     Runs git with the given arguments, discards its output, and throws when git fails.
@@ -28,9 +28,9 @@ Describe 'Release revision selection' {
         Invoke-Git config user.name 'Release fixture'
         Invoke-Git config user.email 'fixture@example.test'
         Invoke-Git config commit.gpgsign false
+        Invoke-Git config tag.gpgSign false
         $commit = New-Commit
         Invoke-Git update-ref refs/remotes/origin/main $commit
-        $script = $sourceScript
     }
 
     AfterEach { Pop-Location }
@@ -118,9 +118,9 @@ Describe 'One package per Umbraco major version' {
         Invoke-Git config user.name 'Release fixture'
         Invoke-Git config user.email 'fixture@example.test'
         Invoke-Git config commit.gpgsign false
+        Invoke-Git config tag.gpgSign false
         $commit = New-Commit
         Invoke-Git update-ref refs/remotes/origin/main $commit
-        $script = $sourceScript
     }
 
     AfterEach { Pop-Location }
@@ -160,17 +160,10 @@ Describe 'One package per Umbraco major version' {
     }
 
     It 'reads a package repository''s Directory.Build.props' {
-        # The fixtures above are written for the tests. A package repository's file can take another shape, so
-        # work out what it says by a different route than the script's and compare.
-        $real = Join-Path $PSScriptRoot 'fixtures/Directory.Build.props'
-        Copy-Item -LiteralPath $real -Destination "$fixture/Directory.Build.props"
-        $text = Get-Content -LiteralPath $real -Raw
-        $maximum = [regex]::Match($text, '<UmbracoMaximumVersion>([^<]+)</UmbracoMaximumVersion>').Groups[1].Value
-        $listed = [regex]::Match($text, '<UmbracoReleases>([^<]+)</UmbracoReleases>').Groups[1].Value.Split(';')
-        $expected = @($listed | Group-Object { ([version] $_).Major } | Sort-Object { [int] $_.Name } -Descending |
-            ForEach-Object { "$(($_.Group | Sort-Object { [version] $_ })[-1]).1" })
-        $expected[0] | Should -Be "$maximum.1"
-        (& $script -BranchName 'main' -Commit $commit).Version | Should -Be $expected
+        # The fixtures above are written for the tests. A package repository's file can take another shape, so this
+        # one is a copy of a real file, which lists the releases 17.5.0 to 17.8.1 and 18.0.0 to 18.3.1.
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'fixtures/Directory.Build.props') -Destination "$fixture/Directory.Build.props"
+        (& $script -BranchName 'main' -Commit $commit).Version | Should -Be @('18.3.1.1', '17.8.1.1')
     }
 
     It 'rejects a listed release that is not a release number' {

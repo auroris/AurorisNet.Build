@@ -80,7 +80,8 @@ Describe 'Adding Umbraco releases' {
         Get-Property $fixture 'UmbracoVersion' | Should -Be '18.3.1'
         $readme = Get-Text $fixture 'README.md'
         $readme | Should -BeLike '*<!-- umbraco-releases 17 -->17.5.0 to 17.8.2<!-- /umbraco-releases -->*'
-        $readme | Should -BeLike '*<!-- umbraco-releases 18 -->18.3.1<!-- /umbraco-releases -->*'    }
+        $readme | Should -BeLike '*<!-- umbraco-releases 18 -->18.3.1<!-- /umbraco-releases -->*'
+    }
 
     It 'turns a third major version''s release on its own into a range, and leaves the other rows as they are' {
         $fixture = New-Fixture @('17.8.1', '18.3.1', '19.0.0')

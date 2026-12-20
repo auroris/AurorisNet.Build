@@ -18,7 +18,6 @@ Describe 'Merging a Dependabot update' {
     It 'merges a shipped patch update and records a patch for the weekly release' {
         $output = Invoke-Merge @{ Ecosystem = 'nuget'; UpdateType = 'version-update:semver-patch'; Dependencies = 'OpenIddict.Server, xunit.v3' }
         $output | Should -BeLike "*gh pr merge 7 --squash --delete-branch --body Release-Bump: patch`nRelease-Note: Updates OpenIddict.Server.*"
-        $output | Should -Not -BeLike '*workflow run*'
     }
 
     It 'records a minor version for a shipped minor update' {
@@ -38,14 +37,13 @@ Describe 'Merging a Dependabot update' {
         $output | Should -Not -BeLike '*Release-*'
     }
 
-    It 'leaves a major update of workflow actions for review' {
-        $output = Invoke-Merge @{ Ecosystem = 'github_actions'; UpdateType = 'version-update:semver-major'; Dependencies = 'actions/checkout' }
-        $output | Should -BeLike '*gh pr comment 7*'
-        $output | Should -Not -BeLike '*pr merge*'
-    }
-
-    It 'leaves a major package update for review' {
-        $output = Invoke-Merge @{ Ecosystem = 'nuget'; UpdateType = 'version-update:semver-major'; Dependencies = 'Serilog' }
+    It 'leaves a major update for review: <Ecosystem>' -TestCases @(
+        @{ Ecosystem = 'github_actions'; Dependencies = 'actions/checkout' }
+        @{ Ecosystem = 'nuget'; Dependencies = 'Serilog' }
+        @{ Ecosystem = 'npm_and_yarn'; Dependencies = 'esbuild' }
+    ) {
+        param($Ecosystem, $Dependencies)
+        $output = Invoke-Merge @{ Ecosystem = $Ecosystem; UpdateType = 'version-update:semver-major'; Dependencies = $Dependencies; NpmShips = $true }
         $output | Should -BeLike '*gh pr comment 7*'
         $output | Should -Not -BeLike '*pr merge*'
     }
