@@ -32,7 +32,7 @@ $split = [StringSplitOptions]::RemoveEmptyEntries -bor [StringSplitOptions]::Tri
 $listed = @(([string] $settings.SelectSingleNode('/Project/PropertyGroup/UmbracoReleases').InnerText).Split(';', $split) |
     ForEach-Object { [version] $_ })
 if (-not $listed) { throw 'Directory.Build.props lists no UmbracoReleases.' }
-if (-not $Published) {
+if (-not $PSBoundParameters.ContainsKey('Published')) {
     $Published = (Invoke-RestMethod -Uri 'https://api.nuget.org/v3-flatcontainer/umbraco.cms/index.json' -TimeoutSec 60).versions
 }
 
