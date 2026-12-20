@@ -6,7 +6,8 @@ and opens an issue for each release that failed.
 
 .DESCRIPTION
 Reads the JSON summaries the tests wrote, each a list of objects with Release, Result, Tests and Failures. A release
-passed when it passed in every summary; a missing summary, from a step that never ran, fails every release.
+passed when every summary holds a result for it and each of those results is passed. A missing summary, from a step
+that never ran, fails every release, and so does a run that names no summary.
 
 For the releases that passed, the script restores Directory.Build.props and the Markdown files from the last commit,
 adds the releases with Add-UmbracoRelease.ps1, commits the change to the branch and pushes it. The commit message ends
@@ -54,22 +55,29 @@ $Releases = @($Releases | ForEach-Object { $_.Split(',', $split) })
 $Summaries = @($Summaries | ForEach-Object { $_.Split(',', $split) })
 $label = 'umbraco-release'
 
-$records = foreach ($path in $Summaries) {
+# Source numbers the summary a result came from, because two summaries in different folders can share a name.
+$source = 0
+$records = @(foreach ($path in $Summaries) {
+    $source++
     $name = [IO.Path]::GetFileNameWithoutExtension($path)
     if (Test-Path -LiteralPath $path) {
         foreach ($record in Get-Content -LiteralPath $path -Raw | ConvertFrom-Json) {
-            [pscustomobject]@{ Summary = $name; Release = $record.Release; Result = $record.Result; Tests = $record.Tests; Failures = @($record.Failures) }
+            [pscustomobject]@{ Source = $source; Summary = $name; Release = $record.Release; Result = $record.Result; Tests = $record.Tests; Failures = @($record.Failures) }
         }
     }
     else {
         foreach ($release in $Releases) {
-            [pscustomobject]@{ Summary = $name; Release = $release; Result = 'not run'; Tests = ''; Failures = @("The $name tests did not run.") }
+            [pscustomobject]@{ Source = $source; Summary = $name; Release = $release; Result = 'not run'; Tests = ''; Failures = @("The $name tests did not run.") }
         }
     }
-}
+})
+# A release passed when there is a summary, every summary holds a result for it, and each of its results is passed.
 $passed = @($Releases | Where-Object {
     $release = $_
-    @($records | Where-Object { $_.Release -eq $release -and $_.Result -eq 'passed' }).Count -eq $Summaries.Count
+    $results = @($records | Where-Object { $_.Release -eq $release })
+    $sources = @($results | ForEach-Object { $_.Source } | Sort-Object -Unique)
+    $Summaries.Count -gt 0 -and $sources.Count -eq $Summaries.Count -and
+        @($results | Where-Object { $_.Result -ne 'passed' }).Count -eq 0
 })
 $failed = @($Releases | Where-Object { $_ -notin $passed })
 $link = $RunUrl ? "[the test run]($RunUrl)" : 'the test run'
