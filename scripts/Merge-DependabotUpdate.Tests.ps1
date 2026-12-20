@@ -78,6 +78,18 @@ Describe 'Merging a Dependabot update' {
         $output | Should -Not -BeLike '*pr merge*'
     }
 
+    It 'merges an update whose type is not given, and records a shipped one as a patch' {
+        # Only the type version-update:semver-major leaves an update for review. An empty type holds nothing back.
+        $shipped = Invoke-Merge @{ Ecosystem = 'nuget'; UpdateType = ''; Dependencies = 'OpenIddict.Server' }
+        $shipped | Should -BeLike "*gh pr merge 7 --squash --delete-branch --body Release-Bump: patch`nRelease-Note: Updates OpenIddict.Server.*"
+        $shipped | Should -Not -BeLike '*pr comment*'
+
+        $other = Invoke-Merge @{ Ecosystem = 'github_actions'; Dependencies = 'actions/checkout' }
+        $other | Should -BeLike '*gh pr merge 7 --squash --delete-branch*'
+        $other | Should -Not -BeLike '*pr comment*'
+        $other | Should -Not -BeLike '*Release-*'
+    }
+
     It 'matches the tested head commit SHA when HeadSha is supplied' {
         $unshipped = Invoke-Merge @{ Ecosystem = 'github_actions'; UpdateType = 'version-update:semver-patch'; Dependencies = 'actions/checkout'; HeadSha = 'abc1234def5678' }
         $unshipped | Should -BeLike '*gh pr merge 7 --squash --delete-branch --match-head-commit abc1234def5678*'

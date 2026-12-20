@@ -67,6 +67,13 @@ Describe 'Choosing a semantic version' {
         (& $script -Version '1.2.3' -Commit $commit -Tags (Get-TagLines 'v1.2.3' -onCommit 'v1.2.3')).Tagged | Should -BeTrue
     }
 
+    It 'raises the newest tag when no version is given, though that tag already marks the commit' {
+        # A release finishes an earlier attempt only when it is given that attempt's version. With none, it takes the next.
+        $release = & $script -Commit $commit -Tags (Get-TagLines 'v1.2.3' -onCommit 'v1.2.3')
+        $release.Version | Should -Be '1.2.4'
+        $release.Tagged | Should -BeFalse
+    }
+
     It 'refuses a version whose tag marks another commit' {
         { & $script -Version '1.2.3' -Commit $commit -Tags (Get-TagLines 'v1.2.3') } | Should -Throw '*already marks commit*'
     }
