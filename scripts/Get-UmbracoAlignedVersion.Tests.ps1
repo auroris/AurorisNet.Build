@@ -52,6 +52,8 @@ Describe 'Release revision selection' {
         Invoke-Git tag v18.3.1.10
         Invoke-Git tag v18.3.1.011
         Invoke-Git tag v18.3.1.beta
+        Invoke-Git tag v18.3.1.20.1
+        Invoke-Git tag v18.3.10.70
         Invoke-Git tag v18.3.2.99
         $commit = New-Commit
         Invoke-Git update-ref refs/remotes/origin/main $commit
@@ -148,6 +150,16 @@ Describe 'One package per Umbraco major version' {
         Invoke-Git update-ref refs/remotes/origin/main $newer
         Invoke-Git checkout --detach $commit
         (& $script -BranchName 'main' -Commit $commit).Version | Should -Be @('18.3.1.2', '17.8.1.1')
+    }
+
+    It 'reuses the tag reserved at the branch tip and numbers the package that has none yet' {
+        Invoke-Git tag v18.3.1.1
+        Invoke-Git tag v17.8.1.1
+        $commit = New-Commit
+        Invoke-Git update-ref refs/remotes/origin/main $commit
+        # A release that stopped between reserving its two tags left the first one on the commit.
+        Invoke-Git tag v18.3.1.2
+        (& $script -BranchName 'main' -Commit $commit).Version | Should -Be @('18.3.1.2', '17.8.1.2')
     }
 
     It 'reads the properties from a file with several property groups' {

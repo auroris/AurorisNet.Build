@@ -1,5 +1,6 @@
 BeforeAll {
     $script = Join-Path $PSScriptRoot 'Start-PendingRelease.ps1'
+    $mergeScript = Join-Path $PSScriptRoot 'Merge-DependabotUpdate.ps1'
     <#
     .SYNOPSIS
     Runs git with the given arguments, discards its output, and throws when git fails.
@@ -22,6 +23,29 @@ BeforeAll {
     function Invoke-Release([hashtable] $arguments = @{}) {
         (& $script -DryRun @arguments 6>&1) -join "`n"
     }
+    <#
+    .SYNOPSIS
+    Stands in for the GitHub CLI, so that no test reaches GitHub. Adds each call to $ghCalls, as its arguments and as
+    one line of text, then prints the output and sets the exit code of the first entry in $ghAnswers whose Call pattern
+    the line matches. A call with no entry prints nothing and succeeds.
+    #>
+    function gh {
+        $arguments = @($args | ForEach-Object { ($_ -is [array]) ? ($_ -join ',') : "$_" })
+        $text = $arguments -join ' '
+        $ghCalls.Add([pscustomobject]@{ Arguments = $arguments; Text = $text })
+        $answer = $ghAnswers | Where-Object { $text -like $_.Call } | Select-Object -First 1
+        $global:LASTEXITCODE = $answer ? [int] $answer.ExitCode : 0
+        if ($answer -and $null -ne $answer.Output) { $answer.Output }
+    }
+    <#
+    .SYNOPSIS
+    Runs the script in the fixture repository without -DryRun, with the stand-in as its GitHub CLI, and returns what it
+    printed as one string.
+    #>
+    function Invoke-Start([hashtable] $arguments = @{}) {
+        "$((Get-Command gh).CommandType)" | Should -Be 'Function' -Because 'a test must not reach GitHub'
+        (& $script @arguments 6>&1) -join "`n"
+    }
 }
 
 Describe 'Starting the weekly release' {
@@ -36,6 +60,8 @@ Describe 'Starting the weekly release' {
         Invoke-Git config tag.gpgSign false
         New-Commit 'First commit'
         Invoke-Git tag v1.2.3
+        $ghCalls = [Collections.Generic.List[object]]::new()
+        $ghAnswers = @()
     }
 
     AfterEach { Pop-Location }
@@ -104,5 +130,46 @@ Describe 'Starting the weekly release' {
         $output = Invoke-Release
         $output | Should -BeLike '*::notice::The package has no release yet*'
         $output | Should -Not -BeLike '*workflow run*'
+    }
+
+    It 'sends no notes for a commit that records only a bump, and reads the bump whatever its case' {
+        New-Commit 'Raise the lowest supported version' 'Release-Bump: Minor'
+        Invoke-Release | Should -BeLike '*Would run: gh workflow run release.yml --ref main -f bump=minor'
+    }
+
+    It 'starts the workflow it is given on the branch it is given' {
+        New-Commit 'Bump Serilog from 4.3.0 to 4.3.1 (#5)' "Release-Bump: patch`nRelease-Note: Updates Serilog."
+        Invoke-Release @{ ReleaseWorkflow = 'publish.yml'; Branch = 'support' } |
+            Should -BeLike '*Would run: gh workflow run publish.yml --ref support -f notes=Updates Serilog. -f bump=patch'
+    }
+
+    It 'passes the notes of several updates to the GitHub CLI as one input' {
+        New-Commit 'Bump the openiddict group with 3 updates (#6)' "Release-Bump: minor`nRelease-Note: Updates OpenIddict.Server."
+        New-Commit 'Bump Serilog from 4.3.0 to 4.3.1 (#7)' "Release-Bump: patch`nRelease-Note: Updates Serilog."
+        $output = Invoke-Start
+        $ghCalls.Count | Should -Be 1
+        $ghCalls[0].Arguments | Should -Be @('workflow', 'run', 'release.yml', '--ref', 'main',
+            '-f', "notes=- Updates OpenIddict.Server.`n- Updates Serilog.", '-f', 'bump=minor')
+        $output | Should -BeLike '*Started release.yml on main for 2 updates.'
+    }
+
+    It 'stops when the GitHub CLI cannot start the release' {
+        New-Commit 'Bump Serilog from 4.3.0 to 4.3.1 (#5)' "Release-Bump: patch`nRelease-Note: Updates Serilog."
+        $ghAnswers = @(@{ Call = 'workflow run *'; ExitCode = 1 })
+        { Invoke-Start } | Should -Throw '*Could not start release.yml*'
+        $ghCalls.Count | Should -Be 1
+    }
+
+    It 'reads the lines that a merged Dependabot update records' {
+        New-Item -ItemType Directory -Path 'src' | Out-Null
+        Set-Content -LiteralPath 'src/Package.csproj' '<Project><ItemGroup><PackageReference Include="Serilog" /></ItemGroup></Project>'
+        "$((Get-Command gh).CommandType)" | Should -Be 'Function' -Because 'a test must not reach GitHub'
+        & $mergeScript -PullRequest 9 -Ecosystem 'nuget' -UpdateType 'version-update:semver-minor' -Dependencies 'Serilog' 6>&1 | Out-Null
+        $merge = $ghCalls[0].Arguments
+        $merge[0..1] | Should -Be @('pr', 'merge')
+        # GitHub makes the body of the squash commit from the --body of the merge.
+        $body = $merge[[array]::IndexOf($merge, '--body') + 1]
+        New-Commit 'Bump Serilog from 4.3.0 to 4.4.0 (#9)' $body
+        Invoke-Release | Should -BeLike '*Would run: gh workflow run release.yml --ref main -f notes=Updates Serilog. -f bump=minor'
     }
 }

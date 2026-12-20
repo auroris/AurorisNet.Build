@@ -83,6 +83,15 @@ Describe 'Adding Umbraco releases' {
         $readme | Should -BeLike '*<!-- umbraco-releases 18 -->18.3.1<!-- /umbraco-releases -->*'
     }
 
+    It 'moves the minimum to a release older than every listed one' {
+        $fixture = New-Fixture @('17.8.1', '18.3.1')
+        & $script -Releases '17.5.0' -Repository $fixture | Should -Be '17.5.0'
+        Get-Property $fixture 'UmbracoReleases' | Should -Be '17.5.0;17.8.1;18.3.1'
+        Get-Property $fixture 'UmbracoMinimumVersion' | Should -Be '17.5.0'
+        Get-Property $fixture 'UmbracoMaximumVersion' | Should -Be '18.3.1'
+        Get-Text $fixture 'README.md' | Should -BeLike '*<!-- umbraco-releases 17 -->17.5.0 to 17.8.1<!-- /umbraco-releases -->*'
+    }
+
     It 'turns a third major version''s release on its own into a range, and leaves the other rows as they are' {
         $fixture = New-Fixture @('17.8.1', '18.3.1', '19.0.0')
         & $script -Releases '19.0.1' -Repository $fixture | Should -Be '19.0.1'
@@ -107,6 +116,44 @@ Describe 'Adding Umbraco releases' {
     It 'refuses a release of a major version the list does not include' {
         $fixture = New-Fixture @('17.8.1', '18.3.1')
         { & $script -Releases '19.0.0' -Repository $fixture } | Should -Throw '*major version the package does not support*'
+    }
+
+    It 'writes nothing when one of several releases is refused' {
+        $fixture = New-Fixture @('17.8.1', '18.3.1')
+        $props = Get-Text $fixture 'Directory.Build.props'
+        $readme = Get-Text $fixture 'README.md'
+        { & $script -Releases '18.3.2,19.0.0' -Repository $fixture } | Should -Throw '*major version the package does not support*'
+        Get-Text $fixture 'Directory.Build.props' | Should -BeExactly $props
+        Get-Text $fixture 'README.md' | Should -BeExactly $readme
+    }
+
+    It 'leaves the marker of a major version the list does not include as it is' {
+        $fixture = New-Fixture @('18.3.1')
+        Add-Content -LiteralPath "$fixture/README.md" '| 16 | <!-- umbraco-releases 16 -->16.0.0 to 16.3.4<!-- /umbraco-releases --> |'
+        & $script -Releases '18.3.2' -Repository $fixture | Should -Be '18.3.2'
+        $readme = Get-Text $fixture 'README.md'
+        $readme | Should -BeLike '*<!-- umbraco-releases 16 -->16.0.0 to 16.3.4<!-- /umbraco-releases -->*'
+        $readme | Should -BeLike '*<!-- umbraco-releases 18 -->18.3.1 to 18.3.2<!-- /umbraco-releases -->*'
+    }
+
+    It 'keeps the byte order mark and the line endings of each file' {
+        $fixture = New-Fixture @('18.3.1')
+        $props = "<Project>`r`n  <PropertyGroup>`r`n    <UmbracoReleases>18.3.1</UmbracoReleases>`r`n" +
+            "    <UmbracoMaximumVersion>18.3.1</UmbracoMaximumVersion>`r`n  </PropertyGroup>`r`n</Project>`r`n"
+        [IO.File]::WriteAllText("$fixture/Directory.Build.props", $props, [Text.UTF8Encoding]::new($true))
+        $readme = "Releases:`n<!-- umbraco-releases 18 -->18.3.1<!-- /umbraco-releases -->"
+        [IO.File]::WriteAllText("$fixture/README.md", $readme, [Text.UTF8Encoding]::new($false))
+
+        & $script -Releases '18.3.2' -Repository $fixture | Should -Be '18.3.2'
+
+        $bytes = [IO.File]::ReadAllBytes("$fixture/Directory.Build.props")
+        $bytes[0..2] | Should -Be @(0xEF, 0xBB, 0xBF)
+        [Text.Encoding]::UTF8.GetString($bytes, 3, $bytes.Length - 3) | Should -BeExactly ("<Project>`r`n  <PropertyGroup>`r`n" +
+            "    <UmbracoReleases>18.3.1;18.3.2</UmbracoReleases>`r`n    <UmbracoMaximumVersion>18.3.2</UmbracoMaximumVersion>`r`n" +
+            "  </PropertyGroup>`r`n</Project>`r`n")
+        $bytes = [IO.File]::ReadAllBytes("$fixture/README.md")
+        $bytes[0] | Should -Be ([byte] [char] 'R')
+        [Text.Encoding]::UTF8.GetString($bytes) | Should -BeExactly "Releases:`n<!-- umbraco-releases 18 -->18.3.1 to 18.3.2<!-- /umbraco-releases -->"
     }
 
     It 'refuses a value that is not a release number' {

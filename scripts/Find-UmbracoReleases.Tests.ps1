@@ -48,6 +48,21 @@ Describe 'Finding new Umbraco releases' {
         $found.NewMajors | Should -BeNullOrEmpty
     }
 
+    It 'ignores the releases of a major version older than the supported ones' {
+        $fixture = New-Fixture @('18.3.1')
+        $found = & $script -Repository $fixture -Published @('16.5.0', '17.9.0', '18.3.1')
+        $found.Releases | Should -BeNullOrEmpty
+        $found.NewMajors | Should -BeNullOrEmpty
+    }
+
+    It 'reads the published versions of Umbraco.Cms from nuget.org when none are given' {
+        Mock Invoke-RestMethod { [pscustomobject]@{ versions = @('18.3.1', '18.3.2', '18.4.0-rc1') } }
+        $fixture = New-Fixture @('18.3.1')
+        $found = & $script -Repository $fixture
+        $found.Releases | Should -Be @('18.3.2')
+        Should -Invoke Invoke-RestMethod -Times 1 -Exactly -ParameterFilter { "$Uri" -eq 'https://api.nuget.org/v3-flatcontainer/umbraco.cms/index.json' }
+    }
+
     It 'finds nothing when the newest releases are listed' {
         $fixture = New-Fixture @('18.3.1')
         $found = & $script -Repository $fixture -Published @('18.3.0', '18.3.1', '18.4.0-rc1')

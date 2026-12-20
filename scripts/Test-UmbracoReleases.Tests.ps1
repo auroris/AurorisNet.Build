@@ -1,5 +1,6 @@
 BeforeAll {
     $script = Join-Path $PSScriptRoot 'Test-UmbracoReleases.ps1'
+    $reportScript = Join-Path $PSScriptRoot 'Submit-UmbracoReleaseResults.ps1'
 }
 
 Describe 'Testing a package on Umbraco releases' {
@@ -33,6 +34,25 @@ Describe 'Testing a package on Umbraco releases' {
         pwsh -NoProfile -File $script -Releases '18.3.2' -Command 'throw "no build"' -ArtifactsPath $folder -SummaryPath $summary | Out-Null
         $LASTEXITCODE | Should -Be 1
         (Get-Content $summary -Raw | ConvertFrom-Json).Failures | Should -BeLike 'The test command exited with*'
+    }
+
+    It 'reads the failed tests from output that holds colour codes' {
+        # A test platform colours its output on a CI runner, so write the codes straight to the process's output.
+        $command = '[Console]::Out.WriteLine("$([char]27)[31mfailed Site_starts$([char]27)[m (1s 5ms)"); $global:LASTEXITCODE = 2'
+        pwsh -NoProfile -File $script -Releases '18.3.2' -Command $command -ArtifactsPath $folder -SummaryPath $summary | Out-Null
+        $LASTEXITCODE | Should -Be 1
+        Get-Content -LiteralPath (Join-Path $folder '18.3.2/test.log') -Raw | Should -Match "$([char]27)\[" -Because 'the log must hold the codes'
+        (Get-Content $summary -Raw | ConvertFrom-Json).Failures | Should -Be @('Site_starts')
+    }
+
+    It 'writes a summary that the report of the results reads' {
+        $command = 'if ($env:UMBRACO_RELEASE -eq "18.3.2") { Write-Output "  failed: 1"; Write-Output "failed Site_starts (2s 10ms)"; $global:LASTEXITCODE = 2 }'
+        pwsh -NoProfile -File $script -Releases '17.8.2,18.3.2' -Command $command -ArtifactsPath $folder -SummaryPath $summary | Out-Null
+        $output = pwsh -NoProfile -File $reportScript -Releases '17.8.2,18.3.2' -Summaries $summary -DryRun
+        $LASTEXITCODE | Should -Be 1
+        $output | Should -Contain 'Passed: 17.8.2'
+        $output | Should -Contain 'Failed: 18.3.2'
+        ($output -join "`n") | Should -BeLike '*Would open the issue "Umbraco 18.3.2 fails the tests"*| 18.3.2 | tests: failed: 1 | failed |*- tests: Site_starts*'
     }
 
     It 'refuses a value that is not a release number' {
