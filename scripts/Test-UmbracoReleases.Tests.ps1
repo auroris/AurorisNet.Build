@@ -55,6 +55,20 @@ Describe 'Testing a package on Umbraco releases' {
         ($output -join "`n") | Should -BeLike '*Would open the issue "Umbraco 18.3.2 fails the tests"*| 18.3.2 | tests: failed: 1 | failed |*- tests: Site_starts*'
     }
 
+    It 'writes a summary named by a relative path under the current folder, wherever the process started' {
+        # The script runs in the test's own process here, whose working folder stays where Pester was started.
+        New-Item -ItemType Directory -Path $folder | Out-Null
+        [Environment]::CurrentDirectory | Should -Not -Be $folder
+        $name = [guid]::NewGuid().ToString('N')
+        Push-Location $folder
+        try { & $script -Releases '18.3.2' -Command 'exit 0' -ArtifactsPath 'logs' -SummaryPath "$name/tests.json" 6>&1 | Out-Null }
+        finally { Pop-Location }
+        $LASTEXITCODE | Should -Be 0
+        (Get-Content -LiteralPath (Join-Path $folder "$name/tests.json") -Raw | ConvertFrom-Json).Result | Should -Be 'passed'
+        Join-Path $folder 'logs/18.3.2/test.log' | Should -Exist
+        Join-Path ([Environment]::CurrentDirectory) $name | Should -Not -Exist
+    }
+
     It 'refuses a value that is not a release number' {
         { & $script -Releases '18.3' -Command 'exit 0' -ArtifactsPath $folder -SummaryPath $summary } | Should -Throw '*not a release number*'
     }

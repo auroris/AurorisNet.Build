@@ -114,6 +114,15 @@ Describe 'Merging a Dependabot update' {
         $output | Should -Not -BeLike '*--match-head-commit*'
     }
 
+    It 'reads a list that is given as null as an empty list' {
+        Invoke-Merge @{ Ecosystem = 'npm_and_yarn'; UpdateType = 'version-update:semver-patch'; Dependencies = 'esbuild'; NpmShips = $true; NpmDevelopmentOnly = $null } |
+            Should -BeLike "*--body Release-Bump: patch`nRelease-Note: Updates esbuild.*"
+        Invoke-Merge @{ Ecosystem = 'github_actions'; UpdateType = 'version-update:semver-patch'; Dependencies = 'actions/checkout'; ShippedProjects = $null } |
+            Should -BeLike '*gh pr merge 7 --squash --delete-branch*'
+        # With no shipped project named, a NuGet update still stops, as it does for a name that matches nothing.
+        { Invoke-Merge @{ Ecosystem = 'nuget'; Dependencies = 'Serilog'; ShippedProjects = $null } } | Should -Throw '*No project file*'
+    }
+
     It 'matches the name of a shipped package whatever its case' {
         Invoke-Merge @{ Ecosystem = 'nuget'; UpdateType = 'version-update:semver-patch'; Dependencies = 'serilog' } |
             Should -BeLike "*--body Release-Bump: patch`nRelease-Note: Updates serilog.*"

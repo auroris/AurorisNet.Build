@@ -99,6 +99,47 @@ Describe 'Reporting the results of new Umbraco releases' {
         $output | Should -Contain 'Passed: 18.3.2'
         $output | Should -Contain 'Failed: 17.8.2'
     }
+
+    It 'fails a release that has a failed result beside a passed one in the same summary' {
+        $quick = Join-Path $TestDrive 'two-results.json'
+        Set-Content -LiteralPath $quick ('[{"Release":"18.3.2","Result":"passed","Tests":"total: 150","Failures":[]},' +
+            '{"Release":"18.3.2","Result":"failed","Tests":"failed: full","Failures":["full: Site_starts"]}]')
+        $output = pwsh -NoProfile -File $script -Releases '18.3.2' -Summaries $quick -DryRun
+        $LASTEXITCODE | Should -Be 1
+        $output | Should -Contain 'Failed: 18.3.2'
+        ($output -join "`n") | Should -BeLike '*Would open the issue "Umbraco 18.3.2 fails the tests"*- two-results: full: Site_starts*'
+    }
+
+    It 'fails a release that one summary passes twice and another does not mention' {
+        $quick = Join-Path $TestDrive 'twice.json'
+        $browser = Join-Path $TestDrive 'other-release.json'
+        Set-Content -LiteralPath $quick ('[{"Release":"18.3.2","Result":"passed","Tests":"total: 150","Failures":[]},' +
+            '{"Release":"18.3.2","Result":"passed","Tests":"total: 150","Failures":[]}]')
+        Set-Content -LiteralPath $browser '[{"Release":"17.8.2","Result":"passed","Tests":"passed: full","Failures":[]}]'
+        $output = pwsh -NoProfile -File $script -Releases '18.3.2' -Summaries "$quick,$browser" -DryRun
+        $LASTEXITCODE | Should -Be 1
+        $output | Should -Contain 'Failed: 18.3.2'
+    }
+
+    It 'passes a release whose results in a summary all passed, when the summary holds more than one' {
+        $quick = Join-Path $TestDrive 'two-passes.json'
+        Set-Content -LiteralPath $quick ('[{"Release":"18.3.2","Result":"passed","Tests":"passed: full","Failures":[]},' +
+            '{"Release":"18.3.2","Result":"passed","Tests":"passed: iis","Failures":[]}]')
+        $output = pwsh -NoProfile -File $script -Releases '18.3.2' -Summaries $quick -DryRun
+        $LASTEXITCODE | Should -Be 0
+        $output | Should -Contain 'Passed: 18.3.2'
+    }
+
+    It 'fails every release when the summaries name no file: <Given>' -TestCases @(
+        @{ Given = 'a blank'; Summaries = ' ' }
+        @{ Given = 'a comma'; Summaries = ',' }
+    ) {
+        param($Given, $Summaries)
+        $output = pwsh -NoProfile -File $script -Releases '18.3.2,17.8.2' -Summaries $Summaries -DryRun
+        $LASTEXITCODE | Should -Be 1
+        $output | Should -Contain 'Failed: 18.3.2, 17.8.2'
+        ($output -join "`n") | Should -Not -BeLike '*Would add Umbraco*'
+    }
 }
 
 Describe 'Committing the Umbraco releases that passed and reporting those that failed' {
