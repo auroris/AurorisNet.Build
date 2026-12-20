@@ -63,6 +63,15 @@ Describe 'Finding new Umbraco releases' {
         Should -Invoke Invoke-RestMethod -Times 1 -Exactly -ParameterFilter { "$Uri" -eq 'https://api.nuget.org/v3-flatcontainer/umbraco.cms/index.json' }
     }
 
+    It 'finds nothing in an empty list of published versions, without reading nuget.org' {
+        Mock Invoke-RestMethod { throw 'The test must not reach nuget.org.' }
+        $fixture = New-Fixture @('18.3.1')
+        $found = & $script -Repository $fixture -Published @()
+        $found.Releases | Should -BeNullOrEmpty
+        $found.NewMajors | Should -BeNullOrEmpty
+        Should -Invoke Invoke-RestMethod -Times 0 -Exactly
+    }
+
     It 'finds nothing when the newest releases are listed' {
         $fixture = New-Fixture @('18.3.1')
         $found = & $script -Repository $fixture -Published @('18.3.0', '18.3.1', '18.4.0-rc1')
