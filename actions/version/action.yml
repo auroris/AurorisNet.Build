@@ -16,7 +16,9 @@ inputs:
     description: 'semver only: patch or minor, the part of the newest stable tag to raise when version is empty.'
     default: patch
   dry-run:
-    description: true when the run publishes nothing. Only a dry run may start from a branch other than main.
+    description: >-
+      true when the run publishes nothing. With the semver scheme, only a dry run may start from a branch other than
+      main. The umbraco scheme chooses its version on main only, on a dry run too.
     default: 'false'
 outputs:
   versions:

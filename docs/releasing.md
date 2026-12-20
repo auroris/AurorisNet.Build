@@ -184,7 +184,7 @@ Open **Actions → Release → Run workflow** on `main`.
 | `version` | The version to publish, such as `1.2.3` or `1.2.3-rc.1`. Leave empty to raise the newest tag. Packages with Umbraco-aligned or FFmpeg versions have no such input. |
 | `bump` | `patch` or `minor`, when `version` is empty. |
 | `test` | Run the tests before publishing. On by default. |
-| `dry-run` | Build, test and pack, and keep the packages as an artifact of the run. Nothing is tagged or published. A dry run can start from any branch. |
+| `dry-run` | Build, test and pack, and keep the packages as an artifact of the run. Nothing is tagged or published. A dry run can start from any branch, except for a package with an Umbraco-aligned version: its version is chosen on `main` only. |
 | `notes` | Markdown shown above the generated list of changes in the GitHub release. |
 
 The workflow reserves the release tag before it pushes to nuget.org. If a later step fails,
