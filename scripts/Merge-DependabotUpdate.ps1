@@ -66,8 +66,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $split = [StringSplitOptions]::RemoveEmptyEntries -bor [StringSplitOptions]::TrimEntries
 $updated = @($Dependencies.Split(',', $split))
-$ShippedProjects = @($ShippedProjects | ForEach-Object { $_.Split([string[]] @(',', "`n"), $split) })
-$NpmDevelopmentOnly = @($NpmDevelopmentOnly | ForEach-Object { $_.Split([string[]] @(',', "`n"), $split) })
+# A list can arrive as null, which has no Split to call, so skip a value that holds no text.
+$ShippedProjects = @($ShippedProjects | Where-Object { $_ } | ForEach-Object { $_.Split([string[]] @(',', "`n"), $split) })
+$NpmDevelopmentOnly = @($NpmDevelopmentOnly | Where-Object { $_ } | ForEach-Object { $_.Split([string[]] @(',', "`n"), $split) })
 
 <#
 .SYNOPSIS
