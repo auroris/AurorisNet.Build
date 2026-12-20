@@ -69,6 +69,8 @@ foreach ($record in $records | Where-Object Result -ne 'passed') {
     Write-Host "Umbraco $($record.Release) failed: $(Join-Path $ArtifactsPath $record.Release 'test.log')"
     $record.Failures | ForEach-Object { Write-Host "  $_" }
 }
-New-Item -ItemType Directory -Force (Split-Path -Parent ([IO.Path]::GetFullPath($SummaryPath))) | Out-Null
-ConvertTo-Json -InputObject @($records) -Depth 4 | Set-Content -LiteralPath $SummaryPath -Encoding utf8
+# PowerShell's location can differ from the process's working folder, so make the folder where Set-Content writes.
+$summary = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($SummaryPath)
+New-Item -ItemType Directory -Force (Split-Path -Parent $summary) | Out-Null
+ConvertTo-Json -InputObject @($records) -Depth 4 | Set-Content -LiteralPath $summary -Encoding utf8
 exit (@($records | Where-Object Result -ne 'passed').Count -eq 0 ? 0 : 1)
