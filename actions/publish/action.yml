@@ -1,8 +1,11 @@
 name: Publish the packages
 description: Tags the release, pushes any packages to nuget.org with trusted publishing and publishes the GitHub release.
 
-# Used by release.yml in every package repository, after it has packed into the packages folder. The job needs
-# permissions contents: write and id-token: write.
+# Used by release.yml in every package repository, as the one step of the job that publishes. The job needs permissions
+# contents: write and id-token: write, and attestations: write with attest. It fetches the files that actions/hand-over
+# kept in the job that packed, so it needs no checkout and runs no code of the repository or its dependencies.
+#
+# A caller that passes no checksums packs in the same job, into the packages folder.
 #
 # nuget.org trusts the calling repository's release.yml: its trusted publishing policy names the repository owner, the
 # repository and that workflow file. The steps here run inside the caller's job, so the policy matches. This is why
@@ -11,12 +14,25 @@ inputs:
   versions:
     description: The versions to publish, newest first, separated by commas, as the version action gives them.
     required: true
+  checksums:
+    description: >-
+      The checksums output of actions/hand-over in the job that packed. The action then fetches the files that job
+      handed over into the packages folder and checks them. Empty when the files are in the packages folder already.
+    default: ''
   packages:
     description: The folder that holds the .nupkg files, and .snupkg files when the package has symbols.
     default: artifacts/packages
   assets:
-    description: Other files to attach to the GitHub release, one per line. Wildcards are allowed.
+    description: >-
+      Other files to attach to the GitHub release, one per line. Wildcards are allowed. With checksums, every file that
+      was handed over and is no package is attached, so leave it empty.
     default: ''
+  attest:
+    description: >-
+      true to record on GitHub which commit and run built each file, as a signed build attestation. Set it in a job with
+      the permission attestations: write. Without it, and in a private repository, for which GitHub's ordinary plans
+      keep no attestations, the action adds a notice and goes on.
+    default: 'false'
   notes:
     description: Notes in Markdown for the GitHub release, shown above the generated list of changes.
     default: ''
@@ -32,7 +48,7 @@ runs:
   steps:
     # A dry run ends here, with the packages a release of this commit would publish. Nothing is tagged or published.
     - name: Keep the packages of a dry run
-      if: inputs.dry-run == 'true'
+      if: inputs.dry-run == 'true' && inputs.checksums == ''
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: packages-${{ github.run_id }}
@@ -42,6 +58,39 @@ runs:
           ${{ inputs.assets }}
         if-no-files-found: error
         retention-days: 7
+
+    - name: Fetch the files of the release
+      if: inputs.dry-run != 'true' && inputs.checksums != ''
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: packages-${{ github.run_id }}
+        path: ${{ inputs.packages }}
+
+    - name: Check the files against the checksums of the job that packed them
+      if: inputs.dry-run != 'true' && inputs.checksums != ''
+      id: files
+      shell: pwsh
+      env:
+        PACKAGES: ${{ inputs.packages }}
+        CHECKSUMS: ${{ inputs.checksums }}
+      run: |
+        & (Join-Path $env:GITHUB_ACTION_PATH '../../scripts/Test-ReleaseFiles.ps1') -Folder $env:PACKAGES -Checksums $env:CHECKSUMS
+        $assets = @(Get-ChildItem -LiteralPath $env:PACKAGES -File | Where-Object Extension -NotIn '.nupkg', '.snupkg' | ForEach-Object FullName)
+        "assets<<END_OF_ASSETS`n$($assets -join "`n")`nEND_OF_ASSETS" >> $env:GITHUB_OUTPUT
+
+    # Comes before the tag and the push, so a release that cannot be attested has published nothing and can start again.
+    - name: Attest where the files were built
+      if: inputs.dry-run != 'true' && inputs.attest == 'true' && !github.event.repository.private
+      uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+      with:
+        subject-path: |
+          ${{ inputs.packages }}/*
+          ${{ inputs.assets }}
+
+    - name: Report that the files have no attestation
+      if: inputs.dry-run != 'true' && (inputs.attest != 'true' || github.event.repository.private)
+      shell: pwsh
+      run: Write-Host '::notice title=No build attestation::This release has no build attestation, because its job did not set attest or its repository is private.'
 
     # Reserve every tag before publishing any package, so a retried run reuses them and no other run takes the version.
     - name: Reserve the release tags
@@ -102,7 +151,7 @@ runs:
         GH_TOKEN: ${{ github.token }}
         RELEASE_VERSIONS: ${{ inputs.versions }}
         PACKAGES: ${{ inputs.packages }}
-        RELEASE_ASSETS: ${{ inputs.assets }}
+        RELEASE_ASSETS: ${{ inputs.checksums != '' && steps.files.outputs.assets || inputs.assets }}
         RELEASE_NOTES: ${{ inputs.notes }}
       run: |
         & (Join-Path $env:GITHUB_ACTION_PATH '../../scripts/Publish-GitHubRelease.ps1') -Versions $env:RELEASE_VERSIONS `

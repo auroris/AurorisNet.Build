@@ -1,0 +1,44 @@
+name: Hand the files of a release over
+description: Keeps the packages and other files of a release as an artifact of the run, for the job that publishes them.
+
+# Used by release.yml in every package repository, as the last step of the job that packs. That job runs the
+# repository's code and that of its dependencies, so it has read-only rights. The publish job fetches the artifact with
+# actions/publish, which checks each file against the checksums. The checksums travel as an output of the job and not in
+# the artifact, so nothing that replaces the artifact can replace them too. On a dry run the artifact is the result.
+inputs:
+  files:
+    description: >-
+      The files to publish, one per line. Wildcards are allowed in the last part of a path. An entry that matches no
+      file stops the release, apart from *.snupkg.
+    default: |
+      artifacts/packages/*.nupkg
+      artifacts/packages/*.snupkg
+outputs:
+  checksums:
+    description: A line for each file with its SHA-256 hash and its name. Give it to actions/publish.
+    value: ${{ steps.collect.outputs.checksums }}
+
+runs:
+  using: composite
+  steps:
+    - name: Collect the files
+      id: collect
+      shell: pwsh
+      env:
+        RELEASE_FILES: ${{ inputs.files }}
+      run: |
+        $checksums = @(& (Join-Path $env:GITHUB_ACTION_PATH '../../scripts/Copy-ReleaseFiles.ps1') -Files $env:RELEASE_FILES `
+          -Destination (Join-Path $env:RUNNER_TEMP 'release-files'))
+        $checksums | Write-Host
+        "checksums<<END_OF_CHECKSUMS`n$($checksums -join "`n")`nEND_OF_CHECKSUMS" >> $env:GITHUB_OUTPUT
+
+    # A run that is started again as a whole replaces the files of its first attempt.
+    - name: Keep the files
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: packages-${{ github.run_id }}
+        path: ${{ runner.temp }}/release-files/
+        if-no-files-found: error
+        compression-level: 0
+        retention-days: 7
+        overwrite: true

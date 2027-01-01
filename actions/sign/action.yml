@@ -2,7 +2,8 @@ name: Sign Windows files
 description: Signs executables and libraries with the Azure Artifact Signing certificate, leaves signed files as they are, and checks each signature.
 
 # Used by release.yml in a repository that ships Windows binaries: after the build and its tests, and before the files
-# are archived or checksummed. Needs a Windows runner and the job permission id-token: write.
+# are archived or checksummed. Needs a Windows runner and the job permission id-token: write, which the job should use for
+# nothing else, because a job with it can also ask nuget.org for a key.
 #
 # Azure trusts the calling repository: the steps here run inside the caller's job, so the token GitHub issues for the
 # sign-in names that repository and its branch. docs/releasing.md lists the Azure settings and the variables.

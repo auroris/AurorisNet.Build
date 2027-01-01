@@ -214,14 +214,73 @@ Open **Actions → Release → Run workflow** on `main`.
 | `version` | The version to publish, such as `1.2.3` or `1.2.3-rc.1`. Leave empty to raise the newest tag. Packages with Umbraco-aligned or FFmpeg versions have no such input. |
 | `bump` | `patch` or `minor`, when `version` is empty. |
 | `test` | Run the tests before publishing. On by default. |
-| `dry-run` | Build, test and pack, and keep the packages as an artifact of the run. Nothing is tagged or published. A dry run can start from any branch, except for a package with an Umbraco-aligned version: its version is chosen on `main` only. |
+| `dry-run` | Build, test and pack, and keep the packages as an artifact of the run for seven days. Nothing is tagged or published. A dry run can start from any branch, except for a package with an Umbraco-aligned version: its version is chosen on `main` only. |
 | `notes` | Markdown shown above the generated list of changes in the GitHub release. |
 
 The workflow reserves the release tag before it pushes to nuget.org. If a later step fails,
-run the workflow again with the same version on the same commit: it finds its tag, skips
-the packages nuget.org already has and finishes the release. Enter that version even when
-the first run left `version` empty, because an empty `version` raises the newest tag again
-and publishes the commit under a second number.
+choose **Re-run failed jobs** on the run within seven days. That repeats the **Publish** job with
+the packages the run already built. Or run the workflow again with the same version on the
+same commit. Both find the tag, skip the packages nuget.org already has and finish the
+release. Enter that version even when the first run left `version` empty, because an empty
+`version` raises the newest tag again and publishes the commit under a second number.
+
+## The jobs of a release
+
+`release.yml` keeps the code it runs apart from the rights it holds:
+
+| Job | Runs | Rights |
+|---|---|---|
+| `pack`, and the jobs before it | The repository's build, its tests, and every package they restore | Reads the repository |
+| `sign` (ImageGallery, Pressroom) | `actions/sign` on the built binaries | `id-token: write`, for the sign-in to Azure |
+| `publish` | `actions/publish` on the finished files | `contents: write`, `id-token: write` and `attestations: write` |
+
+A package that is restored from NuGet or npm runs code during a build. In `pack` that code
+finds no token that can publish. `pack` ends with `actions/hand-over`, which keeps the
+files as an artifact of the run and returns their checksums as an output of the job.
+`publish` checks out no code and restores nothing. It fetches the artifact, and stops
+before the tag when a file is missing, was added or differs from its checksum.
+
+Each job goes on only when the jobs it needs succeeded, or were skipped for the reason the
+workflow names, such as a release started without the tests. A job that was cancelled or
+ran out of time stops the release.
+
+`test` in AppBlocks calls `ci.yml`, whose Dependabot job asks for write rights, so GitHub
+requires `test` to grant them. Each test job in `ci.yml` still gets a read-only token.
+
+AppHost's `release.yml` may still build and publish in one job. `actions/publish` works for both
+shapes: without `checksums` it publishes the files in the job's own `packages` folder.
+
+### Asking for an approval before each release
+
+GitHub can hold the `publish` job until a person approves it. Nothing does so today,
+because the weekly release would then wait for that person. To add it to a repository:
+
+1. Under **Settings → Environments**, create an environment named `nuget`. Add yourself
+   under **Required reviewers**, and limit **Deployment branches** to `main`.
+2. Add `environment: nuget` to the `publish` job in `release.yml`.
+3. On nuget.org, edit the repository's trusted publishing policy and enter `nuget` under
+   **Environment**. From then on nuget.org refuses a key to any other job, such as `sign`.
+
+Do steps 2 and 3 together. A policy that names an environment refuses a job without one.
+A policy without an environment accepts both.
+
+## Build attestations
+
+`actions/publish` records which commit, workflow and run built each file of a release, as a
+signed attestation on GitHub. Anyone can check a file from the GitHub release:
+
+```powershell
+gh attestation verify AurorisNet.Umbraco.BreakGlass.1.2.3.nupkg --repo auroris/AurorisNet.Umbraco.BreakGlass
+```
+
+Check the copy on the GitHub release. nuget.org adds its own signature to each package, so
+the copy it serves has another hash, and the check finds no attestation for it.
+
+A job asks for the attestation with `attest: 'true'`, and needs the permission
+`attestations: write`. Without that input the action adds a notice and publishes as before.
+It does the same in a private repository, because GitHub's ordinary plans offer
+attestations for public repositories only. An attestation that fails stops the release
+before the tag, so nothing has been published yet.
 
 ## nuget.org trusted publishing
 
@@ -234,7 +293,7 @@ policy on nuget.org, under **Trusted Publishing**, created by the `AurorisNet` a
 | Repository owner | `auroris` |
 | Repository | The repository's name, such as `AurorisNet.Umbraco.BreakGlass` |
 | Workflow file | `release.yml` |
-| Environment | Empty |
+| Environment | Empty, unless you [ask for an approval](#asking-for-an-approval-before-each-release) |
 
 List every package id of the repository in the one policy, from the table under
 [Primary dependencies](#primary-dependencies). nuget.org uses a single matching policy for
@@ -259,27 +318,31 @@ signs in, signs the files that have no signature yet, signs out and checks that 
 reports every listed file's signature as valid, with a timestamp on the ones it signed. The timestamp keeps a signature valid after its certificate, which
 lasts a few days, has expired.
 
-Call the action in the Windows job, after the build and its tests and before the step that
-archives the files or writes their checksums:
+Call the action in a Windows job of its own, which holds `id-token: write`. The build job
+passes it the binaries as an artifact. The `pack` job puts the signed files in place, and
+then archives them and writes their checksums:
 
 ```yaml
+  sign:
+    needs: build
+    runs-on: windows-latest
     permissions:
-      contents: write
       id-token: write
     steps:
-      # ...build and test...
-      - name: Sign the application
+      # ...fetch the artifact with the built binaries into binaries/...
+      - name: Sign the binaries
         if: github.ref == 'refs/heads/main'
         uses: auroris/AurorisNet.Build/actions/sign@main
         with:
           files: |
-            artifacts/publish/ImageGallery.exe
-            artifacts/publish/ImageGallery.dll
+            binaries/ImageGallery.exe
+            binaries/ImageGallery.dll
           client-id: ${{ vars.SIGNING_CLIENT_ID }}
           tenant-id: ${{ vars.SIGNING_TENANT_ID }}
           endpoint: ${{ vars.SIGNING_ENDPOINT }}
           account: ${{ vars.SIGNING_ACCOUNT }}
           certificate-profile: ${{ vars.SIGNING_CERTIFICATE_PROFILE }}
+      # ...keep binaries/ as the artifact with the signed files...
 ```
 
 List the binaries the repository builds, by name or wildcard. A listed file that carries a
@@ -367,7 +430,8 @@ its dependencies are on nuget.org:
 | Path | Contents | Used by |
 |---|---|---|
 | `actions/version` | Chooses the version and tag of a release. | `release.yml` in every repository |
-| `actions/publish` | Reserves the tag, pushes to nuget.org and publishes the GitHub release. | `release.yml` in every repository |
+| `actions/hand-over` | Keeps the finished files as an artifact of the run and returns their checksums. | The `pack` job of `release.yml` |
+| `actions/publish` | Checks those files, attests them, reserves the tag, pushes to nuget.org and publishes the GitHub release. | The `publish` job of `release.yml` |
 | `actions/sign` | Signs Windows binaries with the Azure Artifact Signing certificate and checks each signature. | `release.yml` in a repository that ships Windows binaries |
 | `actions/dependabot-release` | Merges a Dependabot pull request and records the update for the weekly release when it ships. | `ci.yml` in every repository |
 | `.github/workflows/weekly-release.yml` | The reusable Weekly release workflow. | `weekly-release.yml` in every repository that releases on a schedule |
