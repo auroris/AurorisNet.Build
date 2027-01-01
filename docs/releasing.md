@@ -96,6 +96,36 @@ weekly release holds, run `weekly-release.yml` by hand with `dry-run`.
 A package with no release tag yet has no version to raise, so `weekly-release.yml` leaves
 the first release to a person: run `release.yml` with a version such as `1.0.0`.
 
+### When the weekly release is held
+
+A release publishes everything on `main`, so a dependency update could take a change of your
+own with it and announce only the update. `weekly-release.yml` prevents that. When an update
+asks for a release, and another commit since the last one changes files the package ships
+without a `Release-Note` or `Release-Bump` line, it starts nothing. The run fails and lists the commits, and
+GitHub sends mail about the failure. It fails again each week until you go on in one of two
+ways:
+
+- Run `release.yml` by hand, with the changes described in `notes`.
+- Push a commit that describes the changes and names the commits it covers. The log of the
+  held run prints this command with the hashes filled in:
+
+```powershell
+git commit --allow-empty -m "Describe the changes for the release" -m "Release-Bump: minor
+Release-Note: Adds the procedures data source.
+Release-Covers: 02fd368 ad3f6bc"
+```
+
+With `Release-Covers` alone, the commit says that the changes need no note. When no update
+asks for a release, nothing is held, and the run's log lists the shipped changes that wait.
+
+The script reads which files ship from the repository's projects: the files of each
+packable project and of the projects it references, the files they pack or compile from
+elsewhere, such as the README, and the MSBuild files they import. Tests, documentation,
+samples, workflows and Markdown files that are not packed do not count. Files that only build the package, such as
+`package.json`, do not count either. Comments in MSBuild files and versions of packages
+that no shipped project references are ignored. A repository for which this is wrong names
+its files with the `shipped-files` input of the reusable workflow.
+
 ## Version numbers
 
 **Semantic versions.** Most packages are numbered `MAJOR.MINOR.PATCH`. A release started by
@@ -341,7 +371,7 @@ its dependencies are on nuget.org:
 | `actions/sign` | Signs Windows binaries with the Azure Artifact Signing certificate and checks each signature. | `release.yml` in a repository that ships Windows binaries |
 | `actions/dependabot-release` | Merges a Dependabot pull request and records the update for the weekly release when it ships. | `ci.yml` in every repository |
 | `.github/workflows/weekly-release.yml` | The reusable Weekly release workflow. | `weekly-release.yml` in every repository that releases on a schedule |
-| `actions/weekly-release` | Starts one release for the updates recorded since the last release tag. | The reusable workflow |
+| `actions/weekly-release` | Starts one release for the updates recorded since the last release tag, or holds it when a shipped change has no note. | The reusable workflow |
 | `.github/workflows/umbraco-releases.yml` | The reusable New Umbraco releases workflow. | `umbraco-releases.yml` in the Umbraco repositories, except AppHost |
 | `actions/find-umbraco-releases`, `test-umbraco-releases`, `report-umbraco-releases` | The steps of that workflow. | The reusable workflow |
 | `scripts/` | The PowerShell behind the actions, with Pester tests. | The actions |

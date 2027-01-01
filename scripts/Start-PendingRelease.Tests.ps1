@@ -62,9 +62,15 @@ Describe 'Starting the weekly release' {
         Invoke-Git tag v1.2.3
         $ghCalls = [Collections.Generic.List[object]]::new()
         $ghAnswers = @()
+        # The script reports a held release to the run's summary, and no test may write to the summary of the CI run.
+        $summary = $env:GITHUB_STEP_SUMMARY
+        $env:GITHUB_STEP_SUMMARY = ''
     }
 
-    AfterEach { Pop-Location }
+    AfterEach {
+        $env:GITHUB_STEP_SUMMARY = $summary
+        Pop-Location
+    }
 
     It 'does nothing when no commit since the last release ships an update' {
         New-Commit 'Bump the github-actions group with 2 updates (#4)'
@@ -171,5 +177,92 @@ Describe 'Starting the weekly release' {
         $body = $merge[[array]::IndexOf($merge, '--body') + 1]
         New-Commit 'Bump Serilog from 4.3.0 to 4.4.0 (#9)' $body
         Invoke-Release | Should -BeLike '*Would run: gh workflow run release.yml --ref main -f notes=Updates Serilog. -f bump=minor'
+    }
+
+    Context 'with a change that no release note describes' {
+        BeforeEach {
+            New-Item -ItemType Directory -Path 'src', 'docs' | Out-Null
+            Set-Content -LiteralPath 'src/Package.csproj' '<Project />'
+            Invoke-Git add --all
+            Invoke-Git commit -m 'Add the package'
+            Invoke-Git tag v1.2.4
+            <#
+            .SYNOPSIS
+            Changes a file and commits it with <subject> and, when given, <body>. Returns the first digits of its hash.
+            #>
+            function New-FileCommit([string] $path, [string] $subject, [string] $body = '') {
+                Add-Content -LiteralPath $path $subject
+                Invoke-Git add --all
+                New-Commit $subject $body
+                (git rev-parse HEAD).Substring(0, 7)
+            }
+            $update = "Release-Bump: patch`nRelease-Note: Updates Serilog."
+        }
+
+        It 'starts nothing, lists the commits and fails' {
+            $code = New-FileCommit 'src/Code.cs' 'Add a data source'
+            New-FileCommit 'docs/guide.md' 'Describe the data source' | Out-Null
+            New-Commit 'Bump Serilog from 4.3.0 to 4.3.1 (#5)' $update
+            $env:GITHUB_STEP_SUMMARY = Join-Path $fixture 'summary.md'
+            $output = [Collections.Generic.List[string]]::new()
+            { & $script 6>&1 | ForEach-Object { $output.Add("$_") } } | Should -Throw '*The weekly release is held: 1 commit without a release note*'
+            $ghCalls.Count | Should -Be 0
+            $output = $output -join "`n"
+            Get-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Raw | Should -BeLike "*- $code Add a data source (src/Code.cs)*"
+            $output | Should -BeLike "*- $code Add a data source (src/Code.cs)*"
+            $output | Should -BeLike "*run release.yml by hand on main*Release-Covers: $code`"*"
+            $output | Should -BeLike '*::error title=Release held::*'
+            $output | Should -Not -BeLike '*Describe the data source*'
+        }
+
+        It 'says so on a dry run without failing' {
+            New-FileCommit 'src/Code.cs' 'Add a data source' | Out-Null
+            New-Commit 'Bump Serilog from 4.3.0 to 4.3.1 (#5)' $update
+            $output = Invoke-Release
+            $output | Should -BeLike '*::warning title=Release held::1 commit without a release note*'
+            $output | Should -Not -BeLike '*Would run*'
+        }
+
+        It 'holds nothing when no update asks for a release, and lists what waits' {
+            New-FileCommit 'src/Code.cs' 'Add a data source' | Out-Null
+            $output = Invoke-Start
+            $output | Should -BeLike '*nothing to publish*no release holds them yet*Add a data source*'
+            $ghCalls.Count | Should -Be 0
+        }
+
+        It 'starts the release when each shipped change has its own note' {
+            New-FileCommit 'src/Code.cs' 'Add a data source' "Release-Bump: minor`nRelease-Note: Adds a data source." | Out-Null
+            New-Commit 'Bump Serilog from 4.3.0 to 4.3.1 (#5)' $update
+            Invoke-Release | Should -BeLike "*-f notes=- Adds a data source.`n- Updates Serilog. -f bump=minor"
+        }
+
+        It 'starts the release once a later commit describes the changes and names them' {
+            $first = New-FileCommit 'src/Code.cs' 'Add a data source'
+            $second = New-FileCommit 'src/More.cs' 'Add another'
+            New-Commit 'Bump Serilog from 4.3.0 to 4.3.1 (#5)' $update
+            New-Commit 'Describe the first' "Release-Bump: minor`nRelease-Note: Adds a data source.`nRelease-Covers: $first"
+            Invoke-Release | Should -BeLike "*- $second Add another*::warning title=Release held::1 commit*"
+            New-Commit 'Leave the second out' "Release-Covers: $($second.ToUpperInvariant())"
+            Invoke-Release | Should -BeLike "*-f notes=- Updates Serilog.`n- Adds a data source. -f bump=minor"
+        }
+
+        It 'starts no release for a commit that only says which changes need no note' {
+            $change = New-FileCommit 'src/Code.cs' 'Rename a variable'
+            New-Commit 'Leave it out' "Release-Covers: $change"
+            $output = Invoke-Release
+            $output | Should -BeLike '*nothing to publish*'
+            $output | Should -Not -BeLike '*Rename a variable*'
+        }
+
+        It 'publishes a commit that asks for a release without a note, and warns' {
+            $change = New-FileCommit 'src/Code.cs' 'Add a data source' 'Release-Bump: minor'
+            Invoke-Release | Should -BeLike "*::warning::$change has Release-Bump and no Release-Note*-f bump=minor"
+        }
+
+        It 'takes the files that ship from its caller' {
+            New-FileCommit 'src/Code.cs' 'Add a data source' | Out-Null
+            New-Commit 'Bump Serilog from 4.3.0 to 4.3.1 (#5)' $update
+            Invoke-Release @{ Shipped = 'scripts/**' } | Should -BeLike '*Would run: gh workflow run release.yml*'
+        }
     }
 }
