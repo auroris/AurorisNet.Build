@@ -1,10 +1,11 @@
 # Release automation
 
-Each AurorisNet package follows one primary dependency. Once a week the package's repository
-looks for new releases of that dependency and tests the package on them. When the tests
-pass, it publishes one new package version to nuget.org and GitHub, which holds every update
-of that week. A person can also start a release by hand. One package,
-AurorisNet.ImageGallery.FFmpeg, releases by hand only.
+Each AurorisNet package follows one primary dependency. The package's repository looks for
+new releases of that dependency, each day for Umbraco and each week for the others, and
+tests the package on them. Once a week it publishes one new package version to nuget.org
+and GitHub, which holds every update that passed since the last one. A person can also
+start a release by hand. Two packages release by hand only: AurorisNet.ImageGallery.FFmpeg,
+and AurorisNet.Umbraco.PageMedia, which has no release yet.
 
 ## The workflows
 
@@ -14,8 +15,8 @@ the actions and scripts in this repository, at `main`.
 | Workflow | Starts | What it does |
 |---|---|---|
 | `ci.yml` | A pull request, or by hand | Builds the package and runs its tests on the newest supported release of the primary dependency. Merges a Dependabot pull request that passes, and records the update for the weekly release when it changes what the package ships. |
-| `umbraco-releases.yml` (Umbraco packages) | Each week, or by hand | Looks on nuget.org for Umbraco releases the package does not list. Tests the package on those releases only. Adds each release that passes to `UmbracoReleases` on `main`, recorded for the weekly release. Opens an issue for each release that fails. |
-| `weekly-release.yml` | Each week, the day after the two above, or by hand | Reads the commits on `main` since the last release tag. Starts one release when any of them records an update that ships, and none otherwise. |
+| `umbraco-releases.yml` (Umbraco packages, except AppHost) | Each day, or by hand | Looks on nuget.org for Umbraco releases the package does not list. Tests the package on those releases only. Adds each release that passes to `UmbracoReleases` on `main`, recorded for the weekly release. Opens an issue for each release that fails. |
+| `weekly-release.yml` | Each week, the day after Dependabot's, or by hand | Reads the commits on `main` since the last release tag. Starts one release when any of them records an update that ships, and none otherwise. [Holds the release](#when-the-weekly-release-is-held) when a shipped change has no note. |
 | `upstream.yml` (ImageGallery.FFmpeg, in place of the one above) | By hand | Looks for a newer stable FFmpeg release, checks its signature, moves the pin on `main` and starts a release. |
 | `release.yml` | By hand, or from `weekly-release.yml` or `upstream.yml` | Chooses the version, runs the tests, packs, pushes to nuget.org and publishes the GitHub release. |
 
@@ -33,36 +34,44 @@ changes the package's code.
 | [AurorisNet.ImageGallery.FFmpeg](https://github.com/auroris/AurorisNet.ImageGallery.FFmpeg) | `AurorisNet.ImageGallery.FFmpeg` | FFmpeg's stable releases | `upstream.yml`, started by hand | The FFmpeg release, such as `9.0.2` |
 | [AurorisNet.InteractiveReports](https://github.com/auroris/AurorisNet.InteractiveReports) | `AurorisNet.InteractiveReports`, `.Core`, `.AspNetCore`, `.Client.GraphQL`, `.Client.FileDownload` | The .NET platform packages (`Microsoft.Extensions.*`) | Dependabot, weekly | `1.2.3` |
 | [AurorisNet.Pressroom](https://github.com/auroris/AurorisNet.Pressroom) | `AurorisNet.Pressroom.Client`, and the server as Windows and Linux archives | Microsoft.Playwright, which selects the Chromium build | Dependabot, weekly | `1.2.3` |
-| [AurorisNet.Umbraco.AppBlocks](https://github.com/auroris/AurorisNet.Umbraco.AppBlocks) | `AurorisNet.Umbraco.AppBlocks`, `.Documents`, `.InteractiveReports`, `.Testing` | Umbraco | `umbraco-releases.yml`, weekly | `0.1.0-alpha.2` |
+| [AurorisNet.Umbraco.AppBlocks](https://github.com/auroris/AurorisNet.Umbraco.AppBlocks) | `AurorisNet.Umbraco.AppBlocks`, `.Documents`, `.InteractiveReports`, `.Testing` | Umbraco | `umbraco-releases.yml`, daily | `0.1.0-alpha.2` |
 | [AurorisNet.Umbraco.AppHost](https://github.com/auroris/AurorisNet.Umbraco.AppHost) | `AurorisNet.Umbraco.AppHost`, `.Testing` | AppBlocks, with the Umbraco release it pins | Dependabot, weekly | `1.0.0-alpha.2` |
-| [AurorisNet.Umbraco.ApplicationVirtualPathFix](https://github.com/auroris/AurorisNet.Umbraco.ApplicationVirtualPathFix) | `AurorisNet.Umbraco.ApplicationVirtualPathFix` | Umbraco | `umbraco-releases.yml`, weekly | `18.3.2.1` |
-| [AurorisNet.Umbraco.BreakGlass](https://github.com/auroris/AurorisNet.Umbraco.BreakGlass) | `AurorisNet.Umbraco.BreakGlass` | Umbraco | `umbraco-releases.yml`, weekly | `1.2.3` |
-| [AurorisNet.Umbraco.DisableTelemetry](https://github.com/auroris/AurorisNet.Umbraco.DisableTelemetry) | `AurorisNet.Umbraco.DisableTelemetry` | Umbraco | `umbraco-releases.yml`, weekly | `18.3.2.1` |
-| [AurorisNet.Umbraco.Drawio](https://github.com/auroris/AurorisNet.Umbraco.Drawio) | `AurorisNet.Umbraco.Drawio`, `.Selfhosted` | Umbraco | `umbraco-releases.yml`, weekly | `1.2.3` |
-| [AurorisNet.Umbraco.IdentityServer.Directory](https://github.com/auroris/AurorisNet.Umbraco.IdentityServer.Directory) | `AurorisNet.Umbraco.IdentityServer.Directory` | Umbraco, and `AurorisNet.IdentityServer.Directory` | `umbraco-releases.yml` and Dependabot, weekly | `1.2.3` |
-| [AurorisNet.Umbraco.IdentityServer.SSO](https://github.com/auroris/AurorisNet.Umbraco.IdentityServer.SSO) | `AurorisNet.Umbraco.IdentityServer.SSO` | Umbraco, and `AurorisNet.IdentityServer` | `umbraco-releases.yml` and Dependabot, weekly | `1.2.3` |
+| [AurorisNet.Umbraco.ApplicationVirtualPathFix](https://github.com/auroris/AurorisNet.Umbraco.ApplicationVirtualPathFix) | `AurorisNet.Umbraco.ApplicationVirtualPathFix` | Umbraco | `umbraco-releases.yml`, daily | `18.3.2.1` |
+| [AurorisNet.Umbraco.BreakGlass](https://github.com/auroris/AurorisNet.Umbraco.BreakGlass) | `AurorisNet.Umbraco.BreakGlass` | Umbraco | `umbraco-releases.yml`, daily | `1.2.3` |
+| [AurorisNet.Umbraco.CultureFallback](https://github.com/auroris/AurorisNet.Umbraco.CultureFallback) | `AurorisNet.Umbraco.CultureFallback` | Umbraco | `umbraco-releases.yml`, daily | `18.4.0.1` |
+| [AurorisNet.Umbraco.DisableTelemetry](https://github.com/auroris/AurorisNet.Umbraco.DisableTelemetry) | `AurorisNet.Umbraco.DisableTelemetry` | Umbraco | `umbraco-releases.yml`, daily | `18.3.2.1` |
+| [AurorisNet.Umbraco.Drawio](https://github.com/auroris/AurorisNet.Umbraco.Drawio) | `AurorisNet.Umbraco.Drawio`, `.Selfhosted` | Umbraco | `umbraco-releases.yml`, daily | `1.2.3` |
+| [AurorisNet.Umbraco.IdentityServer.Directory](https://github.com/auroris/AurorisNet.Umbraco.IdentityServer.Directory) | `AurorisNet.Umbraco.IdentityServer.Directory` | Umbraco, and `AurorisNet.IdentityServer.Directory` | `umbraco-releases.yml`, daily, and Dependabot, weekly | `1.2.3` |
+| [AurorisNet.Umbraco.IdentityServer.SSO](https://github.com/auroris/AurorisNet.Umbraco.IdentityServer.SSO) | `AurorisNet.Umbraco.IdentityServer.SSO` | Umbraco, and `AurorisNet.IdentityServer` | `umbraco-releases.yml`, daily, and Dependabot, weekly | `1.2.3` |
 
 ## The weekly schedule
 
-Each repository looks for updates on one day of the week and publishes on the next. On the
-first day Dependabot checks its packages and `umbraco-releases.yml` runs. On the second,
-`weekly-release.yml` publishes everything those checks merged as one release, so a
-repository has at most one automatic release in a week. The days follow the order of the
+Each repository looks for package updates on one day of the week and publishes on the next.
+On the first day Dependabot checks its packages. On the second, `weekly-release.yml`
+publishes everything that was merged since the last release as one release, so a repository
+has at most one automatic release in a week. The days follow the order of the
 dependencies, so an update reaches every package that builds on it within the week.
 
 | Repositories | Checks | Releases | Picks up |
 |---|---|---|---|
-| IdentityServer, ImageGallery, InteractiveReports, Pressroom, ApplicationVirtualPathFix, BreakGlass, DisableTelemetry, Drawio, PageMedia | Monday | Tuesday | New releases of Umbraco and of the packages from outside the family |
+| IdentityServer, ImageGallery, InteractiveReports, Pressroom, ApplicationVirtualPathFix, BreakGlass, CultureFallback, DisableTelemetry, Drawio | Monday | Tuesday | New releases of Umbraco and of the packages from outside the family |
 | AppBlocks, Umbraco.IdentityServer.Directory, Umbraco.IdentityServer.SSO | Wednesday | Thursday | Tuesday's releases of IdentityServer, InteractiveReports and Pressroom, and new Umbraco releases |
 | AppHost | Friday | Saturday | Thursday's releases of AppBlocks and the two Umbraco IdentityServer packages, with Tuesday's releases of the other Umbraco packages |
 
-ImageGallery.FFmpeg checks its workflow actions on Monday and releases by hand.
+ImageGallery.FFmpeg and PageMedia check their workflow actions on Monday and release by hand.
+This repository checks its own actions on Monday too, and a person merges those updates.
 
-The check day is `schedule.day` in each repository's `.github/dependabot.yml`, and the last
-field of the `cron` line in its `umbraco-releases.yml`. The release day is the last field of
-the `cron` line in its `weekly-release.yml`. In a `cron` line, `1` is Monday. GitHub can
-start a scheduled workflow hours after the time in its `cron` line, so the order relies on
-the day alone.
+`umbraco-releases.yml` runs every day, so a security patch of Umbraco is tested within a
+day and waits only for the next release day. A run that finds no new release ends after
+reading nuget.org. To publish before the release day, start `release.yml` by hand once the
+run has added the release to `main`. For a site that cannot wait for the packages at all, see
+[Taking an Umbraco patch at once](#taking-an-umbraco-patch-at-once).
+
+The check day is `schedule.day` in each repository's `.github/dependabot.yml`. The release
+day is the last field of the `cron` line in its `weekly-release.yml`, where `1` is Monday.
+GitHub can start a scheduled workflow hours after the time in its `cron` line, so the order
+relies on the day alone. Give each `cron` line a minute that no other repository uses,
+because GitHub delays the runs that start at a busy minute.
 
 ## How the weekly release combines updates
 
@@ -101,9 +110,9 @@ the first release to a person: run `release.yml` with a version such as `1.0.0`.
 A release publishes everything on `main`, so a dependency update could take a change of your
 own with it and announce only the update. `weekly-release.yml` prevents that. When an update
 asks for a release, and another commit since the last one changes files the package ships
-without a `Release-Note` or `Release-Bump` line, it starts nothing. The run fails and lists the commits, and
-GitHub sends mail about the failure. It fails again each week until you go on in one of two
-ways:
+without a `Release-Note` or `Release-Bump` line, it starts nothing. The run fails and lists
+the commits, and GitHub sends mail about the failure. It fails again each week until you go
+on in one of two ways:
 
 - Run `release.yml` by hand, with the changes described in `notes`.
 - Push a commit that describes the changes and names the commits it covers. The log of the
@@ -121,10 +130,10 @@ asks for a release, nothing is held, and the run's log lists the shipped changes
 The script reads which files ship from the repository's projects: the files of each
 packable project and of the projects it references, the files they pack or compile from
 elsewhere, such as the README, and the MSBuild files they import. Tests, documentation,
-samples, workflows and Markdown files that are not packed do not count. Files that only build the package, such as
-`package.json`, do not count either. Comments in MSBuild files and versions of packages
-that no shipped project references are ignored. A repository for which this is wrong names
-its files with the `shipped-files` input of the reusable workflow.
+samples, workflows and Markdown files that are not packed do not count. Files that only
+build the package, such as `package.json`, do not count either. Comments in MSBuild files
+and versions of packages that no shipped project references are ignored. A repository for
+which this is wrong names its files with the `shipped-files` input of the reusable workflow.
 
 ## Version numbers
 
@@ -135,11 +144,13 @@ dependency, which can add API surface, and the patch number otherwise. While a p
 a prerelease such as `v0.1.0-alpha.1`, each release continues the series with
 `0.1.0-alpha.2`; enter a version by hand to leave it.
 
-**Umbraco-aligned versions.** ApplicationVirtualPathFix and DisableTelemetry replace parts
-of Umbraco that can change in any release, so each package version accepts Umbraco releases
-up to an exact one. Their version is that Umbraco release followed by a count, such as
-`18.3.2.1`. One release publishes a package for each supported Umbraco major version, so a
-site can float on `18.*` or `17.*`.
+**Umbraco-aligned versions.** ApplicationVirtualPathFix, CultureFallback and DisableTelemetry
+replace parts of Umbraco that can change in any release, so their version names the newest
+Umbraco release they were tested on, followed by a count, such as `18.3.2.1`. The number is
+no upper limit. Each package depends on `UmbracoMinimumVersion` in its
+`Directory.Build.props` or any later release, so a site can move to a newer Umbraco release
+before the packages do. One release publishes a package for each supported Umbraco major
+version, so a site can float on `18.*` or `17.*`. CultureFallback supports Umbraco 18 alone.
 
 **FFmpeg versions.** `AurorisNet.ImageGallery.FFmpeg` holds a build of FFmpeg, so its version
 is the FFmpeg release it was built from. A release with two numbers, such as 9.1, becomes
@@ -148,7 +159,7 @@ has no `version`, `bump` or `test` input.
 
 ## How a new Umbraco release becomes a package
 
-1. `umbraco-releases.yml` runs once a week. Its **find** job reads `UmbracoReleases` in
+1. `umbraco-releases.yml` runs once a day. Its **find** job reads `UmbracoReleases` in
    `Directory.Build.props` and the versions of `Umbraco.Cms` on nuget.org. A stable release
    newer than the newest listed release of its major version is new. A release whose
    failure issue is still open is skipped.
@@ -160,14 +171,45 @@ has no `version`, `bump` or `test` input.
    in the README and commits to `main`, with the lines that record the release for the
    weekly release. For each release that failed, it opens an issue titled
    `Umbraco <release> fails the tests`.
-4. The next day `weekly-release.yml` starts `release.yml`, which publishes the package with
-   the week's other updates.
+4. On the repository's release day `weekly-release.yml` starts `release.yml`, which publishes
+   the package with the week's other updates. A release that is still under test at that
+   time goes out the week after, unless a person starts `release.yml`.
 
-Close a failure issue once its cause is fixed. The next weekly run tests the release again.
+Close a failure issue once its cause is fixed. The next daily run tests the release again.
 To test a release at once, run the workflow by hand and name the release.
 
 A new Umbraco major version gets an issue titled `Support Umbraco <major>`, because the
 package needs code changes before its tests can run on it.
+
+### Taking an Umbraco patch at once
+
+A site does not need a new version of these packages to install an Umbraco patch. Each
+package names the lowest Umbraco release it supports and accepts every later release of
+that major version, and NuGet takes the version that the site itself names. To move a site
+on the day of a patch:
+
+1. Name the release in the site's project, for every `Umbraco.Cms*` package the site or its
+   packages use. AppHost brings these two:
+
+   ```xml
+   <PackageReference Include="Umbraco.Cms" Version="18.4.1" />
+   <PackageReference Include="Umbraco.Cms.DevelopmentMode.Backoffice" Version="18.4.1" />
+   ```
+
+   With central package management, put the versions in `Directory.Packages.props`.
+2. Restore and build. `dotnet list package --include-transitive` shows one version for every
+   `Umbraco.Cms*` package. NuGet warning `NU1605` or `NU1608` names a package that does not
+   accept the release.
+3. Run the site's own tests, and start the site on a copy of its database.
+4. Sign in to the backoffice and open **Settings → Health Check**. ApplicationVirtualPathFix
+   reports there when one of its patches no longer fits Umbraco's files. It leaves such a
+   file as Umbraco ships it, so look at the pages it names under the virtual path.
+5. Deploy.
+
+Practise this on an ordinary patch, so that the steps are familiar when a security patch
+comes. To see whether the packages' own tests pass on the release, run
+`umbraco-releases.yml` by hand in each repository with that release and `dry-run`. Remove
+the two lines once the packages have caught up and bring the same release or a later one.
 
 ## How a Dependabot update becomes a package
 
@@ -180,6 +222,17 @@ them, and workflow actions. The Umbraco packages leave `Umbraco.Cms*` to
 - records the update for the weekly release when it is of a package that a shipped project
   references. Updates of test packages and workflow actions merge with nothing recorded, so
   they bring no release.
+
+A new version waits for seven days before Dependabot offers it, as `cooldown` in each
+`dependabot.yml` says. An update merges and ships with nobody reading it, and a hijacked
+release of a package is usually found and withdrawn within days. GitHub exempts security
+updates from the wait. It opens those only in a repository where **Dependabot security
+updates** is on, under **Settings → Advanced Security**.
+
+The family's own packages are excluded from the wait, so that a release reaches the next
+repository the day after. GitHub applies a wait of three days to a package that no
+`cooldown` covers, so a repository that takes AurorisNet packages needs the exclusion.
+AppHost takes the Umbraco packages in the same pull request, and needs them excluded too.
 
 AppHost's pull request for a new Umbraco release groups Umbraco, uSync and the AurorisNet
 packages, because they must move together. Its build fails while AppBlocks,
@@ -247,8 +300,8 @@ ran out of time stops the release.
 `test` in AppBlocks calls `ci.yml`, whose Dependabot job asks for write rights, so GitHub
 requires `test` to grant them. Each test job in `ci.yml` still gets a read-only token.
 
-AppHost's `release.yml` may still build and publish in one job. `actions/publish` works for both
-shapes: without `checksums` it publishes the files in the job's own `packages` folder.
+`actions/publish` also works in a job that packs and publishes at once: without `checksums`
+it publishes the files in the job's own `packages` folder.
 
 ### Asking for an approval before each release
 
@@ -418,12 +471,12 @@ its dependencies are on nuget.org:
 1. `AurorisNet.IdentityServer` (with `AurorisNet.ActiveDirectory` and
    `AurorisNet.IdentityServer.Directory`), `AurorisNet.InteractiveReports`,
    `AurorisNet.Pressroom.Client`, `AurorisNet.ImageGallery.FFmpeg`, ApplicationVirtualPathFix,
-   DisableTelemetry, BreakGlass and Drawio depend on none.
+   CultureFallback, DisableTelemetry, BreakGlass and Drawio depend on none.
 2. `AurorisNet.Umbraco.IdentityServer.SSO` and `AurorisNet.Umbraco.IdentityServer.Directory`
    need the IdentityServer packages. AppBlocks needs `AurorisNet.InteractiveReports` and
    `AurorisNet.Pressroom.Client`. ImageGallery needs `AurorisNet.ImageGallery.FFmpeg`.
 3. AppHost needs AppBlocks, BreakGlass, both Umbraco IdentityServer packages,
-   ApplicationVirtualPathFix and DisableTelemetry.
+   ApplicationVirtualPathFix, CultureFallback and DisableTelemetry.
 
 ## What this repository holds
 
@@ -448,3 +501,22 @@ Invoke-Pester scripts
 
 The repositories call the actions at `main`, so a change here reaches every repository on
 its next run. `ci.yml` in this repository runs the tests on each pull request.
+
+### Protecting this repository
+
+`actions/publish`, `actions/sign` and `actions/dependabot-release` run with write rights in
+every package repository, so one push to `main` here changes how all of them publish. Under
+**Settings → Rules → Rulesets**, add a branch ruleset for `main` that:
+
+- restricts deletions and blocks force pushes;
+- requires a pull request before merging;
+- requires the status checks **Test the scripts (ubuntu-latest)** and **Test the scripts
+  (windows-latest)** to pass.
+
+Keep the bypass list empty, or add yourself to it to push small changes directly. In each
+package repository, a tag ruleset for `v*` that restricts updates and deletions keeps a
+published version on its commit.
+
+Dependabot opens a pull request here when one of the pinned actions has a new release.
+Nothing merges it automatically, because these actions run with the rights to publish. Read
+the action's release notes, then merge.
