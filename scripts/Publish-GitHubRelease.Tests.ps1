@@ -50,7 +50,7 @@ Describe 'Publishing GitHub releases' {
 
     It 'creates one release with every package of the version, the assets, the notes and the latest mark' {
         $output = (& $script -Versions '1.2.3' -Packages $packages -Assets (Join-Path $packages '*.txt') -Notes 'Fixes sign-in.' -DryRun 6>&1) -join "`n"
-        $output | Should -BeLike '*gh release create v1.2.3 *Example.1.2.3.nupkg*Example.1.2.3.snupkg*Example.Extra.1.2.3.nupkg*SHA256SUMS.txt --verify-tag --title 1.2.3 --generate-notes --latest --notes Fixes sign-in.'
+        $output | Should -BeLike '*gh release create v1.2.3 *Example.1.2.3.nupkg*Example.1.2.3.snupkg*Example.Extra.1.2.3.nupkg*SHA256SUMS.txt --verify-tag --title 1.2.3 --notes Fixes sign-in. --latest'
         $output | Should -Not -BeLike '*18.3.2.1*'
     }
 
@@ -62,7 +62,7 @@ Describe 'Publishing GitHub releases' {
 
     It 'points each further version of an Umbraco-numbered package to the first' {
         $output = @(& $script -Versions '18.3.2.1,17.8.2.1' -Packages $packages -DryRun 6>&1)
-        $output[0] | Should -BeLike '*gh release create v18.3.2.1 *Example.18.3.2.1.nupkg --verify-tag --title 18.3.2.1 --generate-notes --latest'
+        $output[0] | Should -BeLike '*gh release create v18.3.2.1 *Example.18.3.2.1.nupkg --verify-tag --title 18.3.2.1 --notes  --latest'
         $output[1] | Should -BeLike '*gh release create v17.8.2.1 *Example.17.8.2.1.nupkg --verify-tag --title 17.8.2.1 --notes The same package as `[18.3.2.1`](https://github.com/auroris/Example/releases/tag/v18.3.2.1)*Umbraco 17*--latest=false'
     }
 
@@ -72,7 +72,7 @@ Describe 'Publishing GitHub releases' {
 
     It 'releases the assets alone when an application ships no package' {
         $output = (& $script -Versions '9.9.9' -Packages (Join-Path $packages 'none') -Assets (Join-Path $packages '*.txt') -DryRun 6>&1) -join "`n"
-        $output | Should -BeLike '*gh release create v9.9.9 *SHA256SUMS.txt --verify-tag --title 9.9.9 --generate-notes --latest'
+        $output | Should -BeLike '*gh release create v9.9.9 *SHA256SUMS.txt --verify-tag --title 9.9.9 --notes  --latest'
         $output | Should -Not -BeLike '*.nupkg*'
     }
 
@@ -107,9 +107,9 @@ Describe 'Publishing GitHub releases' {
             @{ Call = 'api *'; Output = $Published }
         )
         Invoke-Publish @{ Versions = '1.2.3' }
-        $ghCalls.Count | Should -Be 3
-        $ghCalls[1].Text | Should -Be 'api repos/auroris/Example/releases --paginate --jq .[] | select(.draft | not) | .tag_name'
-        $create = $ghCalls[2].Arguments
+        $ghCalls.Count | Should -Be 4
+        $ghCalls[2].Text | Should -Be 'api repos/auroris/Example/releases --paginate --jq .[] | select(.draft | not) | .tag_name'
+        $create = $ghCalls[3].Arguments
         $create[0..2] | Should -Be @('release', 'create', 'v1.2.3')
         @($create -like '--latest*') | Should -Be @($Mark)
     }
@@ -120,7 +120,43 @@ Describe 'Publishing GitHub releases' {
             @{ Call = 'api *'; ExitCode = 1 }
         )
         { Invoke-Publish @{ Versions = '1.2.3' } } | Should -Throw '*Could not read the GitHub releases*'
-        $ghCalls.Count | Should -Be 2
+        ($ghCalls.Text -join "`n") | Should -Not -BeLike '*release create*'
+    }
+
+    It 'lists the commits since the previous release below the notes: <Notes>' -TestCases @(
+        @{ Notes = 'Fixes sign-in.'; Expected = "Fixes sign-in.`n`n## Changes`n`n- Check the address`n- Bump Serilog (#12)" }
+        @{ Notes = ''; Expected = "## Changes`n`n- Check the address`n- Bump Serilog (#12)" }
+    ) {
+        param($Notes, $Expected)
+        $ghAnswers = @(
+            @{ Call = 'release view *'; ExitCode = 1 }
+            @{ Call = 'release list *'; Output = 'v1.2.2' }
+            @{ Call = 'api repos/auroris/Example/compare/v1.2.2...v1.2.3`?per_page=100 *'; Output = '- Check the address', '- Bump Serilog (#12)' }
+        )
+        Invoke-Publish @{ Versions = '1.2.3'; Notes = $Notes }
+        $create = $ghCalls[-1].Arguments
+        $create[$create.IndexOf('--notes') + 1] | Should -BeExactly $Expected
+    }
+
+    It 'gives the first release its notes alone' {
+        $ghAnswers = @(@{ Call = 'release view *'; ExitCode = 1 })
+        Invoke-Publish @{ Versions = '1.2.3'; Notes = 'The first release.' }
+        $create = $ghCalls[-1].Arguments
+        $create[$create.IndexOf('--notes') + 1] | Should -BeExactly 'The first release.'
+    }
+
+    It 'creates no release when <What> cannot be read' -TestCases @(
+        @{ What = 'the previous release'; Call = 'release list *' }
+        @{ What = 'the commits since it'; Call = '*/compare/*' }
+    ) {
+        param($What, $Call)
+        $ghAnswers = @(
+            @{ Call = 'release view *'; ExitCode = 1 }
+            @{ Call = $Call; ExitCode = 1 }
+            @{ Call = 'release list *'; Output = 'v1.2.2' }
+        )
+        { Invoke-Publish @{ Versions = '1.2.3' } } | Should -Throw '*Could not read the *'
+        ($ghCalls.Text -join "`n") | Should -Not -BeLike '*release create*'
     }
 
     It 'stops at the first release that cannot be created' {

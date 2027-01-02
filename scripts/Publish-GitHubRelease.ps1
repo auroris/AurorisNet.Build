@@ -8,8 +8,9 @@ Most releases have one version. A package whose version follows the Umbraco rele
 supported Umbraco major version, such as 18.3.2.1 and 17.8.2.1, and lists the newest first.
 
 Each release gets the files in -Packages whose names end in its version: <id>.<version>.nupkg and .snupkg. The first
-release also gets the files in -Assets, the notes in -Notes and GitHub's generated list of changes. A repository that
-ships an application and no package releases its assets alone. A version with a prerelease suffix is marked as a
+release also gets the files in -Assets, the notes in -Notes and a list of the commits since the previous release, each
+by its subject. Merge commits are left out. A repository that ships an application and no package releases its assets
+alone. A version with a prerelease suffix is marked as a
 prerelease. Otherwise the first release becomes the latest release unless a newer one is published already, as when a
 run retries an older commit's release. Each other release points to the first, since it publishes the same package
 under another version number.
@@ -27,7 +28,7 @@ The folder that holds the packages.
 Other files to attach to the first release, such as archives and a checksum file. Wildcards are allowed.
 
 .PARAMETER Notes
-Notes in Markdown for the first release, shown above the generated list of changes.
+Notes in Markdown for the first release, shown above the list of changes.
 
 .PARAMETER DryRun
 Prints each GitHub CLI command instead of running it.
@@ -43,7 +44,7 @@ param(
 $ErrorActionPreference = 'Stop'
 # A release job that only downloads artifacts has no checkout, so the GitHub CLI cannot read the repository from git.
 if (-not $env:GH_REPO -and $env:GITHUB_REPOSITORY) { $env:GH_REPO = $env:GITHUB_REPOSITORY }
-$split =[StringSplitOptions]::RemoveEmptyEntries -bor [StringSplitOptions]::TrimEntries
+$split = [StringSplitOptions]::RemoveEmptyEntries -bor [StringSplitOptions]::TrimEntries
 $Versions = @($Versions | ForEach-Object { $_.Split(',', $split) })
 $extra = @($Assets | ForEach-Object { $_.Split([string[]] @("`n"), $split) } | ForEach-Object {
     $found = @(Get-Item -Path $_ -ErrorAction SilentlyContinue | ForEach-Object FullName)
@@ -59,6 +60,22 @@ function Invoke-GitHub([string[]] $arguments) {
     if ($DryRun) { Write-Host "Would run: gh $($arguments -join ' ')"; return }
     gh @arguments
     if ($LASTEXITCODE -ne 0) { throw "gh $($arguments[0]) $($arguments[1]) failed for $($arguments[2])." }
+}
+
+<#
+.SYNOPSIS
+Returns -Notes followed by the subjects of the commits between the newest published release and <tag>. The first release
+of a repository has no such list. Commits go to main without a pull request, so GitHub's generated notes would miss them.
+#>
+function Get-Notes([string] $tag) {
+    if ($DryRun) { return $Notes }
+    $previous = gh release list --exclude-drafts --limit 1 --json tagName --jq '.[].tagName'
+    if ($LASTEXITCODE -ne 0) { throw 'Could not read the previous release.' }
+    if (-not $previous) { return $Notes }
+    $changes = @(gh api "repos/$env:GITHUB_REPOSITORY/compare/$previous...${tag}?per_page=100" --paginate `
+        --jq '.commits[] | select(.parents | length < 2) | .commit.message | split("\n")[0] | "- " + .')
+    if ($LASTEXITCODE -ne 0) { throw "Could not read the commits since $previous." }
+    (@($Notes, '## Changes', ($changes -join "`n")) | Where-Object { $_ }) -join "`n`n"
 }
 
 for ($i = 0; $i -lt $Versions.Count; $i++) {
@@ -82,14 +99,12 @@ for ($i = 0; $i -lt $Versions.Count; $i++) {
         Invoke-GitHub (@('release', 'upload', $tag) + $files + '--clobber')
     }
     elseif ($i -eq 0) {
-        $create = @('release', 'create', $tag) + $files + @('--verify-tag', '--title', $version, '--generate-notes')
+        $create = @('release', 'create', $tag) + $files + @('--verify-tag', '--title', $version, '--notes', (Get-Notes $tag))
         if ($version.Contains('-')) { $create += '--prerelease' }
         else {
             $latest = $DryRun ? $true : (& (Join-Path $PSScriptRoot 'Test-LatestRelease.ps1') -Version $version)
             $create += $latest ? '--latest' : '--latest=false'
         }
-        # gh places these notes above the generated ones.
-        if ($Notes) { $create += @('--notes', $Notes) }
         Invoke-GitHub $create
     }
     else {

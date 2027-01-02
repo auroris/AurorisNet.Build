@@ -1,6 +1,6 @@
 # AurorisNet.Build
 
-Shared GitHub Actions workflows, release scripts, badges, icon rules, and documentation guides used across the `AurorisNet.*` repositories.
+Shared GitHub Actions, release scripts, badges, icon rules, and documentation guides used across the `AurorisNet.*` repositories.
 
 ![MIT license](https://raw.githubusercontent.com/auroris/AurorisNet.Build/main/badges/license-mit.svg)
 
@@ -14,9 +14,7 @@ When checkouts build the same projects from source, run `../AurorisNet.Build/scr
 | [`actions/hand-over`](actions/hand-over/action.yml) | Keeps the packed files and returns their checksums, for the job that publishes them. |
 | [`actions/publish`](actions/publish/action.yml) | Checks and attests the packed files, reserves the tag, publishes NuGet packages via trusted publishing, and creates the GitHub release. |
 | [`actions/sign`](actions/sign/action.yml) | Signs Windows binaries with the Azure Artifact Signing certificate and checks each signature. |
-| [`actions/dependabot-release`](actions/dependabot-release/action.yml) | Auto-merges passing Dependabot PRs and records them for the weekly release. |
-| [`.github/workflows/weekly-release.yml`](.github/workflows/weekly-release.yml) | Reusable workflow that publishes a week's merged updates in one release. |
-| [`.github/workflows/umbraco-releases.yml`](.github/workflows/umbraco-releases.yml) | Reusable workflow that tests new Umbraco releases and updates tested ranges. |
+| [`actions/dependabot-release`](actions/dependabot-release/action.yml) | Merges passing Dependabot pull requests, except major version updates. |
 | [`scripts/`](scripts) | PowerShell scripts behind the actions, with Pester tests. |
 | [`badges/`](badges) | Static SVG badges and `New-Badge.ps1`. |
 | [`icons/`](icons/README.md) | Package icon rules and `Render-Icon.ps1`. |

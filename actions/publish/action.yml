@@ -34,7 +34,7 @@ inputs:
       keep no attestations, the action adds a notice and goes on.
     default: 'false'
   notes:
-    description: Notes in Markdown for the GitHub release, shown above the generated list of changes.
+    description: Notes in Markdown for the GitHub release, shown above the list of commits since the last release.
     default: ''
   dry-run:
     description: true to keep the packages as an artifact of the run and publish nothing.

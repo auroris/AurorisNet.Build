@@ -26,7 +26,7 @@ One or two sentences stating what the package does, what it requires, and which 
 ```
 
 - **Markdown only in packed READMEs.** nuget.org strips HTML and breaks relative links, so use absolute GitHub URLs (`https://github.com/auroris/<repo>/blob/main/<path>` for links, `https://raw.githubusercontent.com/auroris/<repo>/main/<path>` for images). Pages inside `docs/` use relative links.
-- **Umbraco release markers.** Repositories that use `Add-UmbracoRelease.ps1` keep `<!-- umbraco-releases <major> -->...<!-- /umbraco-releases -->` markers in `README.md` (or `docs/*.md`) so the weekly workflow can update tested release ranges automatically.
+- **Umbraco release markers.** Repositories that use `Add-UmbracoRelease.ps1` keep `<!-- umbraco-releases <major> -->...<!-- /umbraco-releases -->` markers in `README.md` (or `docs/*.md`) so the script can update the tested release ranges.
 - **Multi-package repos.** Give each secondary NuGet package its own short `README.md` in its project folder so NuGet and the Umbraco Marketplace explain that exact package and its relationship to the others.
 
 ## Umbraco Marketplace naming and metadata
