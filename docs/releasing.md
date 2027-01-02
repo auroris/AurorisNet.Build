@@ -41,15 +41,11 @@ wait it gives others.
    Pressroom. ImageGallery, which needs ImageGallery.FFmpeg.
 3. AppHost, which needs AppBlocks and Umbraco.Utils.
 
-For Umbraco 17 and 18, the old repositories take the place of Umbraco.Utils. Of those, only
-Umbraco.IdentityServer.SSO and Umbraco.IdentityServer.Directory need IdentityServer.
-
 ## Umbraco versions
 
 | Repository | Umbraco |
 |---|---|
 | [AurorisNet.Umbraco.Utils](https://github.com/auroris/AurorisNet.Umbraco.Utils) | 19 and later. Holds the small Umbraco packages and publishes them together under one version. |
-| ApplicationVirtualPathFix, BreakGlass, CultureFallback, DisableTelemetry, Drawio, IdentityServer.Directory, IdentityServer.SSO and PageMedia, each in its own `AurorisNet.Umbraco.*` repository | 17 and 18, as each README says. |
 | AurorisNet.Umbraco.AppBlocks and AurorisNet.Umbraco.AppHost | 19 and later on `main`. The branch `umbraco-18` takes security fixes for 18. |
 
 `actions/version` publishes from `main` alone. Before the first release from `umbraco-18`,
@@ -59,12 +55,8 @@ allow that branch there. Enter the `version` by hand, because the newest tag bel
 A site does not need a new version of these packages to install an Umbraco patch. Name the
 patch in the site's project, for every `Umbraco.Cms*` package it uses.
 
-To add an Umbraco 17 or 18 release to one of the old repositories, run this from its
-checkout, then the tests, and commit when they pass:
-
-```powershell
-../AurorisNet.Build/scripts/Add-UmbracoRelease.ps1 -Releases 18.4.1
-```
+The packages in Umbraco.Utils came from repositories of their own, which are archived. Their
+releases for Umbraco 17 and 18 stay on NuGet.
 
 ## Version numbers
 
@@ -72,11 +64,6 @@ checkout, then the tests, and commit when they pass:
 repository share the number. Raise `minor` for a new feature or a minor release of a
 dependency, and `patch` otherwise. While the newest tag is a prerelease such as
 `v0.1.0-alpha.1`, an empty `version` continues the series with `0.1.0-alpha.2`.
-
-**Umbraco-aligned versions.** The old repositories of ApplicationVirtualPathFix,
-CultureFallback and DisableTelemetry name the newest Umbraco release they were tested on,
-followed by a count, such as `18.3.2.1`. The number is no upper limit. One release publishes
-a package for each supported Umbraco major version, so a site can float on `18.*` or `17.*`.
 
 **FFmpeg versions.** `AurorisNet.ImageGallery.FFmpeg` has the version of the FFmpeg release it
 was built from. FFmpeg 9.1 becomes `9.1.0`.
