@@ -9,7 +9,9 @@ inputs:
     description: The releases that were tested, separated by commas.
     required: true
   summaries:
-    description: The JSON summaries to read, separated by commas. A summary that is missing fails every release.
+    description: >-
+      The JSON summaries to read, separated by commas. Each release's own are in a folder beside them, named
+      umbraco-release-results- and more. A release that a summary does not hold fails.
     default: artifacts/tests.json
   dry-run:
     description: true to print the commit and the issues without creating them.

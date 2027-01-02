@@ -100,6 +100,19 @@ Describe 'Reporting the results of new Umbraco releases' {
         $output | Should -Contain 'Failed: 17.8.2'
     }
 
+    It 'joins the summaries of the jobs that each tested one release, and names the one whose tests never ran' {
+        $folder = Join-Path $TestDrive 'jobs'
+        foreach ($release in '18.3.2', '18.4.0') {
+            New-Item -ItemType Directory -Path "$folder/umbraco-release-results-1-$release" -Force | Out-Null
+            Set-Content -LiteralPath "$folder/umbraco-release-results-1-$release/tests.json" "[{""Release"":""$release"",""Result"":""passed"",""Tests"":""total: 150"",""Failures"":[]}]"
+        }
+        $output = pwsh -NoProfile -File $script -Releases '18.3.2,18.4.0,17.8.2' -Summaries "$folder/tests.json" -DryRun
+        $LASTEXITCODE | Should -Be 1
+        $output | Should -Contain 'Passed: 18.3.2, 18.4.0'
+        $output | Should -Contain 'Failed: 17.8.2'
+        ($output -join "`n") | Should -BeLike '*Would open the issue "Umbraco 17.8.2 fails the tests"*The tests tests did not run.*'
+    }
+
     It 'fails a release that has a failed result beside a passed one in the same summary' {
         $quick = Join-Path $TestDrive 'two-results.json'
         Set-Content -LiteralPath $quick ('[{"Release":"18.3.2","Result":"passed","Tests":"total: 150","Failures":[]},' +

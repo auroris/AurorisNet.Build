@@ -163,9 +163,10 @@ has no `version`, `bump` or `test` input.
    `Directory.Build.props` and the versions of `Umbraco.Cms` on nuget.org. A stable release
    newer than the newest listed release of its major version is new. A release whose
    failure issue is still open is skipped.
-2. The **test** job adds the new releases to `UmbracoReleases` in its checkout and runs the
-   package's tests once for each. It has a read-only token, because it runs code that
-   nuget.org published minutes ago.
+2. A **test** job for each new release adds it to `UmbracoReleases` in its checkout and runs
+   the package's tests. The jobs run side by side and have a read-only token, because they
+   run code that nuget.org published minutes ago. A package's tests should take 20 minutes
+   at most, and a job stops after 30.
 3. The **report** job reads the test summaries. For the releases that passed, it adds them
    to `UmbracoReleases`, updates the release ranges between the `umbraco-releases` markers
    in the README and commits to `main`, with the lines that record the release for the

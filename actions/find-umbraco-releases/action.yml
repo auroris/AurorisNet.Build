@@ -13,6 +13,9 @@ outputs:
   releases:
     description: The releases to test, separated by commas. Empty when there is none.
     value: ${{ steps.find.outputs.releases }}
+  list:
+    description: The same releases as a JSON list, for a matrix.
+    value: ${{ steps.find.outputs.list }}
 
 runs:
   using: composite
@@ -39,6 +42,7 @@ runs:
         Write-Host "New on NuGet: $($found.Releases -join ', ')"
         Write-Host "To test: $($releases -join ', ')"
         "releases=$($releases -join ',')" >> $env:GITHUB_OUTPUT
+        "list=$(ConvertTo-Json -InputObject @($releases) -Compress)" >> $env:GITHUB_OUTPUT
 
         # A new major version needs code changes before it can be tested, so it gets an issue instead.
         foreach ($release in $found.NewMajors) {

@@ -6,8 +6,11 @@ and opens an issue for each release that failed.
 
 .DESCRIPTION
 Reads the JSON summaries the tests wrote, each a list of objects with Release, Result, Tests and Failures. A release
-passed when every summary holds a result for it and each of those results is passed. A missing summary, from a step
-that never ran, fails every release, and so does a run that names no summary.
+passed when every summary holds a result for it and each of those results is passed. A release that a summary does not
+hold, from a step that never ran, fails, and so does a run that names no summary.
+
+Each release is tested in a job of its own, which writes its own summaries. The script finds them in the folders beside
+the summary whose names start with umbraco-release-results-, as the workflow fetches them.
 
 For the releases that passed, the script restores Directory.Build.props and the Markdown files from the last commit,
 adds the releases with Add-UmbracoRelease.ps1, commits the change to the branch and pushes it. The commit message ends
@@ -60,15 +63,14 @@ $source = 0
 $records = @(foreach ($path in $Summaries) {
     $source++
     $name = [IO.Path]::GetFileNameWithoutExtension($path)
-    if (Test-Path -LiteralPath $path) {
-        foreach ($record in Get-Content -LiteralPath $path -Raw | ConvertFrom-Json) {
-            [pscustomobject]@{ Source = $source; Summary = $name; Release = $record.Release; Result = $record.Result; Tests = $record.Tests; Failures = @($record.Failures) }
-        }
+    $folders = @(Get-ChildItem -Path (Join-Path ((Split-Path -Parent $path) ? (Split-Path -Parent $path) : '.') 'umbraco-release-results-*') -Directory -ErrorAction SilentlyContinue)
+    $files = @($path) + @($folders | ForEach-Object { Join-Path $_.FullName (Split-Path -Leaf $path) })
+    $results = @(foreach ($file in $files | Where-Object { Test-Path -LiteralPath $_ }) { Get-Content -LiteralPath $file -Raw | ConvertFrom-Json })
+    foreach ($record in $results) {
+        [pscustomobject]@{ Source = $source; Summary = $name; Release = $record.Release; Result = $record.Result; Tests = $record.Tests; Failures = @($record.Failures) }
     }
-    else {
-        foreach ($release in $Releases) {
-            [pscustomobject]@{ Source = $source; Summary = $name; Release = $release; Result = 'not run'; Tests = ''; Failures = @("The $name tests did not run.") }
-        }
+    foreach ($release in $Releases | Where-Object { $_ -notin $results.Release }) {
+        [pscustomobject]@{ Source = $source; Summary = $name; Release = $release; Result = 'not run'; Tests = ''; Failures = @("The $name tests did not run.") }
     }
 })
 # A release passed when there is a summary, every summary holds a result for it, and each of its results is passed.
